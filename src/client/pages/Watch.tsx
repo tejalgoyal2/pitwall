@@ -109,7 +109,7 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
       items.push({
         key: `llm${k}`, t: at, kind: "llm",
         who: v.pending ? `AI engineer · thinking (${v.reason})` : v.error ? "AI engineer · unavailable" : `AI engineer · ${v.source === "llm" ? v.model?.replace("@cf/", "") : "fallback (no LLM)"} · lap ${v.lap}${v.cached ? " · cached" : ""}`,
-        msg: v.pending ? "…" : v.error ? "Radio check failed" : `${v.call === "BOX" ? "BOX" : "STAY OUT"} — ${v.radio}`,
+        msg: v.pending ? "…" : v.error ? "Radio check failed" : /^(box|stay)/i.test(v.radio ?? "") ? v.radio : `${v.call === "BOX" ? "BOX" : "STAY OUT"} — ${v.radio}`,
         why: v.reasoning, trace: v.trace,
       });
     }
