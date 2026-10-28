@@ -1,0 +1,93 @@
+// Every strategist implements the same interface, so the backtest, the game and
+// the live replay can swap them freely.
+import type { Compound, RacePack, TyreModel } from "./types";
+import { DRY } from "./types";
+import { decide, wetShare, type EngineDecision, type EngineOpts } from "./strategy";
+import { features, FEATURES } from "./features";
+import { predict, project, type GbmModel } from "./gbm";
+import { snapshot, statusAt, type CarState, type VirtualCar } from "./state";
+import { MAX_STINT } from "./tyre";
+
+export interface Call { box: boolean; compound: Compound; p: number; engine?: EngineDecision }
+export interface Decider {
+  id: string; label: string; kind: "baseline" | "engine" | "ml" | "llm" | "decision-model";
+  call(pack: RacePack, lap: number, ci: number, model: TyreModel, virt?: VirtualCar | null, snap?: CarState[]): Call;
+}
+
+export const neverBox: Decider = {
+  id: "never", label: "Never box", kind: "baseline",
+  call: (_p, _l, _c, _m, virt) => ({ box: false, compound: virt?.cmp ?? "M", p: 0 }),
+};
+
+/** The rule of thumb a fan would use: tyres "done" at a fraction of their life, take a cheap SC stop. */
+export function tyreLife(frac = 0.62): Decider {
+  return {
+    id: "tyre-life", label: "Tyre-life rule", kind: "baseline",
+    call(pack, lap, ci, _m, virt, snap) {
+      const s = snap ?? snapshot(pack, lap, virt);
+      const me = s.find((c) => c.ci === ci);
+      if (!me || me.retired) return { box: false, compound: "M", p: 0 };
+      const left = pack.laps - lap;
+      const wet = wetShare(pack, lap) > 0.4;
+      const onWet = me.cmp === "I" || me.cmp === "W";
+      if (wet !== onWet && left > 2) return { box: true, compound: wet ? "I" : "M", p: 0.9 };
+      const usedDry = new Set(me.used.filter((c) => DRY.includes(c)));
+      const next: Compound = left > 28 ? "H" : left > 15 ? "M" : "S";
+      const pick: Compound = usedDry.size >= 2 || next !== me.cmp ? next : me.cmp === "H" ? "M" : "H";
+      const st = statusAt(pack, lap);
+      if ((st === "S" || st === "V") && me.age >= 10 && left > 8) return { box: true, compound: pick, p: 0.8 };
+      const life = MAX_STINT[me.cmp] * frac;
+      const needStop = usedDry.size < 2 && !onWet;
+      const box = me.age >= life && left > 4 && (needStop || me.age + left > MAX_STINT[me.cmp]);
+      return { box, compound: pick, p: box ? 0.7 : 0.1 };
+    },
+  };
+}
+
+export function engineDecider(opts?: EngineOpts): Decider {
+  return {
+    id: "engine", label: "Strategy engine", kind: "engine",
+    call(pack, lap, ci, m, virt) {
+      const d = decide(pack, lap, ci, m, virt, opts);
+      return { box: d.call === "BOX", compound: d.compound, p: d.confidence * (d.call === "BOX" ? 1 : 0) + (d.call === "BOX" ? 0 : 1 - d.confidence), engine: d };
+    },
+  };
+}
+
+export function gbmDecider(model: GbmModel, id = model.name, label = id === "gbm" ? "Learned model (GBM + engine)" : "Learned model (GBM only)"): Decider {
+  return {
+    id, label, kind: "ml",
+    call(pack, lap, ci, m, virt, snap) {
+      const r = features(pack, lap, ci, m, virt, snap);
+      if (!r) return { box: false, compound: "M", p: 0 };
+      const p = predict(model, project(model, FEATURES, r.x));
+      const box = p >= model.threshold;
+      // the learned model decides *when*; the engine picks *what*
+      return { box, compound: r.engine.compound, p, engine: r.engine };
+    },
+  };
+}
+
+/**
+ * What the game and the replay use: the learned model decides *when* (it best
+ * matches real pit walls), the engine can still trigger a stop it is confident
+ * about, and a legality guard makes sure a dry race always gets two compounds.
+ */
+export function hybridDecider(model: GbmModel, engineBoost = 0.5): Decider {
+  return {
+    id: "hybrid", label: "Hybrid (learned timing + engine)", kind: "ml",
+    call(pack, lap, ci, m, virt, snap) {
+      const r = features(pack, lap, ci, m, virt, snap);
+      if (!r) return { box: false, compound: "M", p: 0 };
+      const p = predict(model, project(model, FEATURES, r.x));
+      const e = r.engine;
+      const dryUsed = new Set(r.me.used.filter((c) => DRY.includes(c)));
+      const wetRace = pack.cars.some((c) => c.cmp.some((x) => x === "I" || x === "W"));
+      const mustStop = !wetRace && dryUsed.size < 2 && pack.laps - lap <= 3;
+      const box = p >= model.threshold || (e.call === "BOX" && p >= model.threshold * engineBoost) || mustStop;
+      let compound = e.compound;
+      if (mustStop && dryUsed.has(compound)) compound = (["M", "H", "S"] as Compound[]).find((c) => !dryUsed.has(c)) ?? "M";
+      return { box, compound, p, engine: e };
+    },
+  };
+}

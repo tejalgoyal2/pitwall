@@ -1,0 +1,10 @@
+{
+ "engine": {
+  "margin": 1,
+  "extraStop": 7,
+  "passCost": 0.3,
+  "positionValue": 1
+ },
+ "tyreLife": 0.62,
+ "trainRaces": 24
+}

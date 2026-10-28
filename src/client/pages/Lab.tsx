@@ -1,0 +1,193 @@
+import { Link, loadEval, useAsync } from "../lib";
+import { Loading } from "../components";
+
+const pct = (x: number | null | undefined, d = 0) => (x == null ? "—" : `${(x * 100).toFixed(d)}%`);
+const CAT_LABEL: Record<string, string> = {
+  planned: "Planned (tyre life)", reactive: "Reactive (undercut / cover)", "safety-car": "Safety car / VSC", weather: "Weather crossover", damage: "Early / damage", late: "Last laps",
+};
+const KIND_COLOR: Record<string, string> = { baseline: "var(--dim)", engine: "var(--amber)", ml: "var(--ai)", llm: "var(--purple)", "decision-model": "var(--green)" };
+
+function Bars({ items, max = 1, fmt = (v: number) => pct(v) }: { items: { label: string; v: number | null; color: string; sub?: string }[]; max?: number; fmt?: (v: number) => string }) {
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      {items.map((it) => (
+        <div key={it.label} style={{ display: "grid", gridTemplateColumns: "190px 1fr 56px", gap: 10, alignItems: "center" }}>
+          <span style={{ fontSize: 13 }} className="muted">{it.label}{it.sub && <span className="dim mono" style={{ fontSize: 11 }}> {it.sub}</span>}</span>
+          <div style={{ height: 10, background: "var(--panel-3)", borderRadius: 2, overflow: "hidden" }}>
+            <div style={{ width: `${Math.max(0, Math.min(1, (it.v ?? 0) / max)) * 100}%`, height: "100%", background: it.color }} />
+          </div>
+          <span className="mono" style={{ fontSize: 12, textAlign: "right" }}>{it.v == null ? "—" : fmt(it.v)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Reliability({ bins }: { bins: [number | null, number | null, number][] }) {
+  const pts = bins.filter((b) => b[0] != null && b[2] >= 15) as [number, number, number][];
+  const max = Math.max(0.6, ...pts.map((b) => Math.max(b[0], b[1])));
+  const s = (v: number) => 200 - (v / max) * 190;
+  const x = (v: number) => 10 + (v / max) * 190;
+  return (
+    <svg viewBox="0 0 210 210" style={{ width: "100%", maxWidth: 280 }}>
+      <rect x={10} y={10} width={190} height={190} fill="none" stroke="var(--line)" />
+      <line x1={x(0)} y1={s(0)} x2={x(max)} y2={s(max)} stroke="var(--dim)" strokeDasharray="3 3" />
+      <polyline points={pts.map((b) => `${x(b[0])},${s(b[1])}`).join(" ")} fill="none" stroke="var(--ai)" strokeWidth={2} />
+      {pts.map((b, i) => <circle key={i} cx={x(b[0])} cy={s(b[1])} r={2 + Math.log10(b[2])} fill="var(--ai)"><title>{`predicted ${pct(b[0], 1)} · observed ${pct(b[1], 1)} · n=${b[2]}`}</title></circle>)}
+      <text x={12} y={206} fontSize={8} fill="var(--dim)" fontFamily="JetBrains Mono">predicted →</text>
+      <text x={14} y={20} fontSize={8} fill="var(--dim)" fontFamily="JetBrains Mono">observed</text>
+    </svg>
+  );
+}
+
+export default function Lab() {
+  const ev = useAsync(loadEval, []);
+  if (ev.data === null && !ev.error) return <Loading label="Loading evaluation" />;
+  const e = ev.data;
+  if (!e) return <div className="wrap" style={{ padding: 60 }}><h1 className="h2">Evaluation not generated yet</h1></div>;
+  const ids = Object.keys(e.shadow);
+  const sh = e.shadow;
+  const cl = e.closedLoop ?? {};
+  const train = e.train;
+  const llm = e.llm;
+  const cats = Object.keys(sh.gbm?.byCategory ?? sh.engine?.byCategory ?? {});
+
+  return (
+    <div className="wrap" style={{ paddingTop: 36 }}>
+      <div className="eyebrow">The Lab · evaluation generated {new Date(e.generated).toLocaleString()}</div>
+      <h1 className="h2" style={{ marginTop: 8 }}>Is the AI any good? Measured honestly.</h1>
+      <p className="lead">Every strategist is tested on the <b style={{ color: "var(--text)" }}>{e.testYear} season, held out entirely</b> — {e.testRaces.length} races it never trained on or tuned against. The learned model trains on {train?.split?.train ?? "2023–2024"}, picks its threshold on {train?.split?.val ?? "2025"}, and is refit on both before the single test run. Engine knobs are grid-searched on training races only.</p>
+
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", marginTop: 22 }}>
+        <div className="panel" style={{ padding: 18 }}>
+          <div className="h3" style={{ fontSize: 17 }}>Shadow mode</div>
+          <div className="muted" style={{ fontSize: 14 }}>On every lap of every car, each strategist calls BOX or STAY from the real race state <i>before</i> the team acts. A call counts as a hit if a real stop happens within 2 laps. This measures <b style={{ color: "var(--text)" }}>agreement with real F1 strategists</b>, who are good but not ground truth.</div>
+        </div>
+        <div className="panel" style={{ padding: 18 }}>
+          <div className="h3" style={{ fontSize: 17 }}>Closed loop</div>
+          <div className="muted" style={{ fontSize: 14 }}>The strategist runs one car's whole race — its own tyres, its own stops — and a hindsight tyre model of that race scores the finishing time against the team's real strategy. This measures <b style={{ color: "var(--text)" }}>value</b>, but the judge is a model too (see caveats).</div>
+        </div>
+        <div className="panel" style={{ padding: 18 }}>
+          <div className="h3" style={{ fontSize: 17 }}>No look-ahead</div>
+          <div className="muted" style={{ fontSize: 14 }}>Live strategists only see laps already completed: the tyre model is re-estimated each lap from the field's laps so far, shrunk to a pre-race prior from last year's visit to that circuit. Features are computed by one shared function in training and in production.</div>
+        </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: 22 }}>
+        <div className="panel-h">Strategists on {e.testYear} · {sh[ids[0]]?.event?.stops ?? "—"} real pit stops</div>
+        <div className="scroll">
+          <table className="t">
+            <thead><tr>
+              <th>Strategist</th><th className="n">Precision</th><th className="n">Recall</th><th className="n">Event F1</th><th className="n">Timing (laps)</th><th className="n">Tyre choice</th><th className="n">Per-lap F1</th><th className="n">Latency</th><th className="n">Closed-loop median</th><th className="n">Beats team</th>
+            </tr></thead>
+            <tbody>
+              {ids.map((id) => {
+                const s = sh[id], c = cl[id];
+                return (
+                  <tr key={id} className={id === "gbm" ? "hl" : ""}>
+                    <td><span style={{ display: "inline-block", width: 8, height: 8, background: KIND_COLOR[s.kind], marginRight: 8 }} />{s.label}</td>
+                    <td className="n">{pct(s.event.precision)}</td>
+                    <td className="n">{pct(s.event.recall)}</td>
+                    <td className="n"><b>{s.event.f1.toFixed(3)}</b></td>
+                    <td className="n">{s.event.meanTiming == null ? "—" : s.event.meanTiming.toFixed(2)}</td>
+                    <td className="n">{pct(s.event.compoundAcc)}</td>
+                    <td className="n">{s.lap.f1.toFixed(3)}</td>
+                    <td className="n">{s.msPerCall < 1 ? `${(s.msPerCall * 1000).toFixed(0)}µs` : `${s.msPerCall.toFixed(1)}ms`}</td>
+                    <td className="n">{c ? `${c.medianGain >= 0 ? "+" : ""}${c.medianGain.toFixed(1)}s` : "—"}</td>
+                    <td className="n">{c ? pct(c.beatRate) : "—"}</td>
+                  </tr>
+                );
+              })}
+              {llm && (
+                <tr>
+                  <td><span style={{ display: "inline-block", width: 8, height: 8, background: KIND_COLOR.llm, marginRight: 8 }} />LLM race engineer <span className="dim mono" style={{ fontSize: 11 }}>(sample n={llm.n})</span></td>
+                  <td className="n">{pct(llm.precision)}</td><td className="n">{pct(llm.recall)}</td><td className="n"><b>{llm.f1?.toFixed(3) ?? "—"}</b></td><td className="n">—</td><td className="n">{pct(llm.compoundAcc)}</td><td className="n">—</td>
+                  <td className="n">{llm.medianMs ? `${(llm.medianMs / 1000).toFixed(1)}s` : "—"}</td><td className="n">—</td><td className="n">—</td>
+                </tr>
+              )}
+              <tr>
+                <td><span style={{ display: "inline-block", width: 8, height: 8, background: KIND_COLOR["decision-model"], marginRight: 8 }} />TypeSafe Jev (decision model)</td>
+                <td className="n dim" colSpan={9} style={{ textAlign: "left" }}>Adapter built (<code className="inline">src/worker/jev.ts</code>), not run: no API key — TypeSafe paused new sign-ups.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="panel-b dim" style={{ fontSize: 12, borderTop: "1px solid var(--line)" }}>
+          Precision = BOX calls that matched a real stop within ±2 laps. Recall = real stops the strategist called in the 2 laps before (or the lap of) the stop. Timing = called lap − real lap (negative = earlier). Tyre choice = compound matched the team's, on matched calls. "Never box" is there to show why accuracy is meaningless here: {pct(1 - e.shadow.never?.lap?.tp / 1 || 0)} of laps are "stay out".
+        </div>
+      </div>
+
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", marginTop: 18 }}>
+        <div className="panel">
+          <div className="panel-h">Error analysis · recall by why the team stopped</div>
+          <div className="panel-b" style={{ display: "grid", gap: 16 }}>
+            {cats.map((c) => (
+              <div key={c}>
+                <div className="mono" style={{ fontSize: 12, marginBottom: 6 }}>{CAT_LABEL[c] ?? c} <span className="dim">· n={sh.gbm?.byCategory?.[c]?.n ?? sh.engine.byCategory[c]?.n}</span></div>
+                <Bars items={ids.filter((id) => id !== "never").map((id) => ({ label: sh[id].label, v: sh[id].byCategory?.[c]?.recall ?? null, color: KIND_COLOR[sh[id].kind] }))} />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: "grid", gap: 18, alignContent: "start" }}>
+          {train?.variants?.gbm && (
+            <div className="panel">
+              <div className="panel-h">Learned model · calibration on {e.testYear}</div>
+              <div className="panel-b" style={{ display: "grid", gridTemplateColumns: "minmax(0,280px) 1fr", gap: 16, alignItems: "center" }}>
+                <Reliability bins={train.variants.gbm.reliability} />
+                <div className="mono" style={{ fontSize: 12, display: "grid", gap: 6 }}>
+                  <div>ROC-AUC <b>{train.variants.gbm.test_auc_roc?.toFixed(3)}</b></div>
+                  <div>PR-AUC <b>{train.variants.gbm.test_auc_pr?.toFixed(3)}</b> <span className="dim">(base rate {pct(train.pos_rate, 1)})</span></div>
+                  <div>Brier <b>{train.variants.gbm.test_brier?.toFixed(4)}</b></div>
+                  <div>{train.variants.gbm.iterations} trees · threshold {train.variants.gbm.threshold.toFixed(2)}</div>
+                  {train.variants["gbm-pure"] && <div className="dim">without engine features: PR-AUC {train.variants["gbm-pure"].test_auc_pr?.toFixed(3)}</div>}
+                </div>
+              </div>
+            </div>
+          )}
+          {train?.variants?.gbm && (
+            <div className="panel">
+              <div className="panel-h">What the learned model looks at · gain importance</div>
+              <div className="panel-b">
+                <Bars items={train.variants.gbm.importance.slice(0, 10).map(([f, v]: [string, number]) => ({ label: f.replace(/_/g, " "), v, color: "var(--ai)" }))} max={train.variants.gbm.importance[0][1]} fmt={(v) => (v / train.variants.gbm.importance.reduce((a: number, b: any) => a + b[1], 0) * 100).toFixed(0) + "%"} />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {llm && (
+        <div className="panel" style={{ marginTop: 18 }}>
+          <div className="panel-h">LLM race engineer · sampled decision points</div>
+          <div className="panel-b prose" style={{ maxWidth: "none" }}>
+            <p>{llm.n} decision points sampled from {e.testYear} races ({llm.positives} with a real stop next lap, the rest random laps), each sent to the deployed agent with no cache. Models used: {Object.entries(llm.models ?? {}).map(([m, n]) => `${m.replace("@cf/", "")} ×${n}`).join(", ")}. Fallbacks (pool exhausted): {llm.fallbacks}. Median latency {(llm.medianMs / 1000).toFixed(1)}s, mean {llm.meanTools?.toFixed(1)} tool calls per decision.</p>
+            <p>On the same sample: LLM agent F1 <b>{llm.f1?.toFixed(3)}</b> vs learned model <b>{llm.gbmF1?.toFixed(3)}</b> vs engine <b>{llm.engineF1?.toFixed(3)}</b>. The LLM agreed with the learned model on {pct(llm.agreeGbm)} of calls. {llm.note ?? ""}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", marginTop: 18 }}>
+        <div className="panel">
+          <div className="panel-h">Misses & false alarms · open them in the replay</div>
+          <div className="panel-b scroll" style={{ maxHeight: 360, display: "grid", gap: 4 }}>
+            {(e.examples?.gbm ?? []).slice(0, 60).map((x: any, i: number) => (
+              <Link key={i} to={`/watch/${x.race}?driver=${x.code}&lap=${x.lap}`} className="mono" style={{ fontSize: 12, display: "flex", gap: 10, color: "var(--muted)" }}>
+                <span className={`tag ${x.kind === "miss" ? "red" : "amber"}`} style={{ height: 18 }}>{x.kind === "miss" ? "MISSED" : "FALSE"}</span>
+                <span>{e.testRaces.find((r: any) => r.id === x.race)?.name ?? x.race}</span><span style={{ color: "var(--text)" }}>{x.code}</span><span>lap {x.lap}</span>{x.cat && <span className="dim">{x.cat}</span>}
+              </Link>
+            ))}
+          </div>
+        </div>
+        <div className="panel">
+          <div className="panel-h">Caveats — read before quoting a number</div>
+          <div className="panel-b prose" style={{ fontSize: 14 }}>
+            <p><b>Teams aren't ground truth.</b> A "false alarm" can be a better call than the team made; a "miss" can be a stop forced by damage or a penalty the data can't see. Shadow-mode numbers measure agreement.</p>
+            <p><b>The judge is a model.</b> Closed-loop gains come from a hindsight tyre model (two-way fixed effects, fitted on that race) that ignores traffic, tyre allocation and safety-car gap compression, so it is optimistic about strategies that differ from reality. Treat ± a few seconds as noise. The real team's strategy scores 0 by construction.</p>
+            <p><b>Labels are messy.</b> OpenF1 stints contain artefacts (one-lap "stints", red-flag tyre changes); the pipeline only counts tyre changes backed by a pit-lane record and treats red-flag changes as free.</p>
+            <p><b>Small test set.</b> One season. Confidence intervals are wide; differences of a few points of F1 aren't significant.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

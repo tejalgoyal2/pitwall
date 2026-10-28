@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+data/raw/
+pipeline/.venv/
+__pycache__/
+.DS_Store
+*.log
+data/ml/features.csv
+data/ml/*.log
+data/ml/llm_eval.done
+data/ingest.log
+.claude/
