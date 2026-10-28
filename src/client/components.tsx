@@ -28,7 +28,7 @@ export function Nav() {
           <Link to="/races" className={on("/races") || on("/watch")}>Races</Link>
           <Link to="/play" className={on("/play")}>Play</Link>
           <Link to="/lab" className={on("/lab")}>Lab</Link>
-          <Link to="/how" className={on("/how")}>How it works</Link>
+          <Link to="/how" className={`long ${on("/how")}`}>How it works</Link>
         </div>
       </div>
     </nav>
@@ -105,7 +105,7 @@ function useTrackGeometry(track: [number, number][]) {
 }
 
 export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "focus" }: {
-  pack: RacePack; t: number; cars: TrackCar[]; status?: string; height?: number; showLabels?: "all" | "focus" | "none";
+  pack: RacePack; t: number; cars: TrackCar[]; status?: string; height?: number | string; showLabels?: "all" | "focus" | "none";
 }) {
   const g = useTrackGeometry(pack.track);
   const pad = 60;
@@ -132,7 +132,7 @@ export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "fo
         const label = showLabels === "all" || (showLabels === "focus" && (c.focus || c.ghost));
         const stroke = c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.focus ? "#fff" : "#000";
         return (
-          <g key={c.key} transform={`translate(${x},${y})`} style={{ transition: "transform 80ms linear" }}>
+          <g key={c.key} transform={`translate(${x},${y})`}>
             {(c.focus || c.ghost) && <circle r={r + 10} fill={c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.color} opacity={0.22} filter="url(#glow)" />}
             <circle r={r} fill={c.ghost ? "#06070a" : c.color} stroke={stroke} strokeWidth={c.ghost ? 5 : 3} strokeDasharray={c.ghost ? "6 4" : undefined} />
             {label && (

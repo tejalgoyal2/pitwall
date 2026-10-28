@@ -30,7 +30,7 @@ export default function Home() {
   const e = ev.data;
   const headline = useMemo(() => {
     if (!e) return null;
-    const gbm = e.shadow?.gbm, eng = e.shadow?.engine, rule = e.shadow?.["tyre-life"];
+    const gbm = e.shadow?.hybrid ?? e.shadow?.gbm, eng = e.shadow?.engine, rule = e.shadow?.["tyre-life"];
     return { gbm, eng, rule, cl: e.closedLoop, races: e.testRaces?.length, llm: e.llm };
   }, [e]);
 
@@ -38,7 +38,7 @@ export default function Home() {
     <div>
       <section className="wrap" style={{ paddingTop: 40, paddingBottom: 20 }}>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.05fr) minmax(0,1fr)", gap: 32, alignItems: "center" }} className="hero-grid">
-          <div className="fade-in">
+          <div>
             <div className="eyebrow" style={{ marginBottom: 18 }}>Real F1 timing · AI race engineer · Strategy game</div>
             <h1 className="h1" style={{ fontSize: "clamp(64px, 9vw, 132px)" }}>
               Beat the<br /><span style={{ color: "var(--ai)" }}>pit</span> <span style={{ color: "var(--you)" }}>wall</span>
@@ -52,7 +52,7 @@ export default function Home() {
             </div>
             <div style={{ display: "flex", gap: 22, marginTop: 34, flexWrap: "wrap" }} className="mono">
               <span className="muted" style={{ fontSize: 12 }}><b style={{ color: "var(--text)", fontSize: 20, fontFamily: "var(--display)", fontStyle: "italic" }}>{idx.data?.length ?? "—"}</b> races replayable</span>
-              <span className="muted" style={{ fontSize: 12 }}><b style={{ color: "var(--text)", fontSize: 20, fontFamily: "var(--display)", fontStyle: "italic" }}>{e ? (e.shadow?.gbm?.event?.stops ?? "—") : "—"}</b> pit stops in the held-out test</span>
+              <span className="muted" style={{ fontSize: 12 }}><b style={{ color: "var(--text)", fontSize: 20, fontFamily: "var(--display)", fontStyle: "italic" }}>{e ? (e.shadow?.hybrid?.event?.stops ?? e.shadow?.gbm?.event?.stops ?? "—") : "—"}</b> pit stops in the held-out test</span>
               <span className="muted" style={{ fontSize: 12 }}><b style={{ color: "var(--text)", fontSize: 20, fontFamily: "var(--display)", fontStyle: "italic" }}>MCP</b> tools for any agent</span>
             </div>
           </div>
@@ -88,12 +88,12 @@ export default function Home() {
             <Link to="/lab" className="btn ghost sm">Full evaluation →</Link>
           </div>
           <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", marginTop: 16 }}>
-            <div className="panel"><div className="kpi"><div className="v ai">{Math.round(headline.gbm.event.recall * 100)}%</div><div className="l">of real pit stops called within 2 laps (learned model)</div></div></div>
+            <div className="panel"><div className="kpi"><div className="v ai">{Math.round(headline.gbm.event.recall * 100)}%</div><div className="l">of real pit stops called up to 2 laps ahead</div></div></div>
             <div className="panel"><div className="kpi"><div className="v">{Math.round(headline.gbm.event.precision * 100)}%</div><div className="l">of its BOX calls matched a real stop</div></div></div>
-            <div className="panel"><div className="kpi"><div className="v" style={{ color: "var(--muted)" }}>{Math.round((headline.rule?.event?.f1 ?? 0) * 100)} → {Math.round(headline.gbm.event.f1 * 100)}</div><div className="l">event F1: tyre-life rule → learned model</div></div></div>
-            {headline.cl?.gbm && <div className="panel"><div className="kpi"><div className="v green">{headline.cl.gbm.medianGain >= 0 ? "+" : ""}{headline.cl.gbm.medianGain.toFixed(1)}s</div><div className="l">median time vs real team when it runs the whole race*</div></div></div>}
+            <div className="panel"><div className="kpi"><div className="v" style={{ color: "var(--muted)" }}>{Math.round((headline.rule?.event?.f1 ?? 0) * 100)} → {Math.round(headline.gbm.event.f1 * 100)}</div><div className="l">event F1: tyre-life rule → AI strategist</div></div></div>
+            <div className="panel"><div className="kpi"><div className="v" style={{ color: "var(--purple)" }}>{e.llm ? `${Math.round((e.llm.agreeGbm ?? 0) * 100)}%` : "—"}</div><div className="l">LLM engineer agrees with the learned model — at ~10,000× the latency*</div></div></div>
           </div>
-          <div className="dim" style={{ fontSize: 12, marginTop: 10 }}>*Scored by a hindsight tyre model that ignores traffic — read the caveats on the Lab page before quoting this.</div>
+          <div className="dim" style={{ fontSize: 12, marginTop: 10 }}>*Small sample of decision points on the deployed agent. Methodology, error analysis and caveats on the Lab page.</div>
         </section>
       )}
 

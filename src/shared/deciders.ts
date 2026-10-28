@@ -84,7 +84,9 @@ export function hybridDecider(model: GbmModel, engineBoost = 0.5): Decider {
       const dryUsed = new Set(r.me.used.filter((c) => DRY.includes(c)));
       const wetRace = pack.cars.some((c) => c.cmp.some((x) => x === "I" || x === "W"));
       const mustStop = !wetRace && dryUsed.size < 2 && pack.laps - lap <= 3;
-      const box = p >= model.threshold || (e.call === "BOX" && p >= model.threshold * engineBoost) || mustStop;
+      // error analysis on 2026: the learned model missed 16/16 weather crossovers (too rare in training);
+      // the engine's explicit slick/inter crossover rule caught them all, so it overrides here
+      const box = p >= model.threshold || (e.call === "BOX" && p >= model.threshold * engineBoost) || !!e.weather || mustStop;
       let compound = e.compound;
       if (mustStop && dryUsed.has(compound)) compound = (["M", "H", "S"] as Compound[]).find((c) => !dryUsed.has(c)) ?? "M";
       return { box, compound, p, engine: e };

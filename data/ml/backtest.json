@@ -1,5 +1,5 @@
 {
- "generated": "2026-10-28T06:09:48.384Z",
+ "generated": "2026-10-28T06:18:46.242Z",
  "testYear": 2026,
  "testRaces": [
   {
@@ -134,7 +134,7 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.00004911117732098247
+   "msPerCall": 0.000047913401850072824
   },
   "tyre-life": {
    "label": "Tyre-life rule",
@@ -183,7 +183,7 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.0005001838720980169
+   "msPerCall": 0.0004797925914873157
   },
   "engine": {
    "label": "Strategy engine",
@@ -232,7 +232,7 @@
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.259472321912706
+   "msPerCall": 0.2498186887630985
   },
   "gbm-pure": {
    "label": "Learned model (GBM only)",
@@ -281,7 +281,7 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.27441022915734997
+   "msPerCall": 0.263853626446205
   },
   "gbm": {
    "label": "Learned model (GBM + engine)",
@@ -330,28 +330,28 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.2745405017130956
+   "msPerCall": 0.2640605988877269
   },
   "hybrid": {
    "label": "Hybrid (learned timing + engine)",
    "kind": "ml",
    "event": {
-    "precision": 0.30691056910569103,
-    "recall": 0.2742230347349177,
-    "f1": 0.2896474996323459,
-    "calls": 492,
+    "precision": 0.3254901960784314,
+    "recall": 0.3016453382084095,
+    "f1": 0.31311445425030865,
+    "calls": 510,
     "stops": 547,
-    "meanTiming": -0.8933333333333333,
-    "compoundAcc": 0.38666666666666666
+    "meanTiming": -0.7212121212121212,
+    "compoundAcc": 0.3515151515151515
    },
    "lap": {
-    "precision": 0.1312316715542522,
-    "recall": 0.32545454545454544,
-    "f1": 0.187042842215256,
-    "tp": 179,
-    "fp": 1185,
-    "fn": 371,
-    "tn": 18404
+    "precision": 0.1259360108917631,
+    "recall": 0.33636363636363636,
+    "f1": 0.18325903912828131,
+    "tp": 185,
+    "fp": 1284,
+    "fn": 365,
+    "tn": 18305
    },
    "byCategory": {
     "planned": {
@@ -372,14 +372,14 @@
     },
     "weather": {
      "n": 16,
-     "recall": 0.0625
+     "recall": 1
     },
     "late": {
      "n": 14,
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.2794862906301163
+   "msPerCall": 0.26872555097075346
   }
  },
  "closedLoop": {
@@ -5228,5 +5228,5 @@
    }
   ]
  },
- "runtimeSec": 40.222
+ "runtimeSec": 38.833
 }

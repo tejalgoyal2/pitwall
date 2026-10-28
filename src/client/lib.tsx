@@ -55,7 +55,7 @@ export const fmtLap = (s: number | null | undefined) => {
   const m = Math.floor(s / 60);
   return `${m}:${(s - m * 60).toFixed(3).padStart(6, "0")}`;
 };
-export const fmtDelta = (s: number) => `${s <= 0 ? "−" : "+"}${Math.abs(s).toFixed(1)}s`;
+export const fmtDelta = (s: number) => (Math.abs(s) < 0.05 ? "±0.0s" : `${s < 0 ? "−" : "+"}${Math.abs(s).toFixed(1)}s`);
 export const fmtClock = (s: number) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60);
   return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(x).padStart(2, "0")}`;

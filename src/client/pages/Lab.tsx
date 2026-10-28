@@ -98,13 +98,13 @@ export default function Lab() {
                   </tr>
                 );
               })}
-              {llm && (
-                <tr>
-                  <td><span style={{ display: "inline-block", width: 8, height: 8, background: KIND_COLOR.llm, marginRight: 8 }} />LLM race engineer <span className="dim mono" style={{ fontSize: 11 }}>(sample n={llm.n})</span></td>
-                  <td className="n">{pct(llm.precision)}</td><td className="n">{pct(llm.recall)}</td><td className="n"><b>{llm.f1?.toFixed(3) ?? "—"}</b></td><td className="n">—</td><td className="n">{pct(llm.compoundAcc)}</td><td className="n">—</td>
-                  <td className="n">{llm.medianMs ? `${(llm.medianMs / 1000).toFixed(1)}s` : "—"}</td><td className="n">—</td><td className="n">—</td>
+              {(e.llmVariants ?? (llm ? [llm] : [])).map((v: any) => (
+                <tr key={v.prefer}>
+                  <td><span style={{ display: "inline-block", width: 8, height: 8, background: KIND_COLOR.llm, marginRight: 8 }} />LLM agent · {v.label ?? "LLM"} <span className="dim mono" style={{ fontSize: 11 }}>(sample n={v.n})</span></td>
+                  <td className="n">{pct(v.precision)}</td><td className="n">{pct(v.recall)}</td><td className="n"><b>{v.f1?.toFixed(3) ?? "—"}</b></td><td className="n">—</td><td className="n">{pct(v.compoundAcc)}</td><td className="n">—</td>
+                  <td className="n">{v.medianMs ? `${(v.medianMs / 1000).toFixed(1)}s` : "—"}</td><td className="n">—</td><td className="n">—</td>
                 </tr>
-              )}
+              ))}
               <tr>
                 <td><span style={{ display: "inline-block", width: 8, height: 8, background: KIND_COLOR["decision-model"], marginRight: 8 }} />TypeSafe Jev (decision model)</td>
                 <td className="n dim" colSpan={9} style={{ textAlign: "left" }}>Adapter built (<code className="inline">src/worker/jev.ts</code>), not run: no API key — TypeSafe paused new sign-ups.</td>
@@ -113,7 +113,7 @@ export default function Lab() {
           </table>
         </div>
         <div className="panel-b dim" style={{ fontSize: 12, borderTop: "1px solid var(--line)" }}>
-          Precision = BOX calls that matched a real stop within ±2 laps. Recall = real stops the strategist called in the 2 laps before (or the lap of) the stop. Timing = called lap − real lap (negative = earlier). Tyre choice = compound matched the team's, on matched calls. "Never box" is there to show why accuracy is meaningless here: {pct(1 - e.shadow.never?.lap?.tp / 1 || 0)} of laps are "stay out".
+          Precision = BOX calls that matched a real stop within ±2 laps. Recall = real stops the strategist called in the 2 laps before (or the lap of) the stop. Timing = called lap − real lap (negative = earlier). Tyre choice = compound matched the team's, on matched calls. "Never box" is there to show why accuracy is meaningless here: it is right on {pct(1 - (train?.pos_rate ?? 0.025), 1)} of laps. LLM rows are scored on a smaller stratified sample (40% stop laps), so their precision isn't comparable with the full-season rows — see the like-for-like table below.
         </div>
       </div>
 
@@ -156,12 +156,19 @@ export default function Lab() {
         </div>
       </div>
 
-      {llm && (
+      {(e.llmVariants ?? []).length > 0 && (
         <div className="panel" style={{ marginTop: 18 }}>
-          <div className="panel-h">LLM race engineer · sampled decision points</div>
-          <div className="panel-b prose" style={{ maxWidth: "none" }}>
-            <p>{llm.n} decision points sampled from {e.testYear} races ({llm.positives} with a real stop next lap, the rest random laps), each sent to the deployed agent with no cache. Models used: {Object.entries(llm.models ?? {}).map(([m, n]) => `${m.replace("@cf/", "")} ×${n}`).join(", ")}. Fallbacks (pool exhausted): {llm.fallbacks}. Median latency {(llm.medianMs / 1000).toFixed(1)}s, mean {llm.meanTools?.toFixed(1)} tool calls per decision.</p>
-            <p>On the same sample: LLM agent F1 <b>{llm.f1?.toFixed(3)}</b> vs learned model <b>{llm.gbmF1?.toFixed(3)}</b> vs engine <b>{llm.engineF1?.toFixed(3)}</b>. The LLM agreed with the learned model on {pct(llm.agreeGbm)} of calls. {llm.note ?? ""}</p>
+          <div className="panel-h">LLM race engineer · same decision points, every strategist</div>
+          <div className="scroll">
+            <table className="t">
+              <thead><tr><th>Sample</th><th className="n">LLM F1</th><th className="n">Learned model F1</th><th className="n">Engine F1</th><th className="n">Hybrid F1</th><th className="n">Agrees w/ learned</th><th className="n">Tools / call</th><th className="n">Median</th><th className="n">p90</th><th className="n">Fallbacks</th></tr></thead>
+              <tbody>{e.llmVariants.map((v: any) => (
+                <tr key={v.prefer}><td>{v.label} · n={v.n} ({v.positives} stops)</td><td className="n"><b>{v.f1.toFixed(3)}</b></td><td className="n">{v.gbmF1.toFixed(3)}</td><td className="n">{v.engineF1.toFixed(3)}</td><td className="n">{v.hybridF1?.toFixed(3)}</td><td className="n">{pct(v.agreeGbm)}</td><td className="n">{v.meanTools.toFixed(1)}</td><td className="n">{(v.medianMs / 1000).toFixed(1)}s</td><td className="n">{(v.p90Ms / 1000).toFixed(1)}s</td><td className="n">{v.fallbacks}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <div className="panel-b prose" style={{ maxWidth: "none", fontSize: 14 }}>
+            <p>Each decision point (40% are laps right before a real stop, 60% random laps without one) was sent to the deployed agent with the cache off; the other strategists were scored on exactly the same points. <b>Read:</b> on these samples the LLM agent is roughly as accurate as the specialised models — not better — while being ~10,000× slower (seconds vs. sub-millisecond). It mostly follows its tools. Its value is the radio call and the reasoning, which is why the per-lap decisions in the product come from the learned model, and the LLM speaks on big moments. Samples are small: treat differences under ~0.1 F1 as noise.</p>
           </div>
         </div>
       )}

@@ -125,7 +125,6 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
 
   return (
     <div className="pitwall">
-      <style>{CSS}</style>
       {/* ---- top bar */}
       <div className="pw-top">
         <div style={{ minWidth: 0 }}>
@@ -159,7 +158,7 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
           <div className="panel" style={{ padding: "6px 10px" }}>
-            <TrackMap pack={pack} t={t} cars={trackCars} status={st} height={360} />
+            <TrackMap pack={pack} t={t} cars={trackCars} status={st} height="clamp(230px, 62vw, 360px)" />
           </div>
           <div className="panel">
             <div className="panel-h" style={{ gap: 12 }}>
@@ -246,22 +245,3 @@ export function Scrubber({ pack, p, onSeek, stops = [], fired = [], aiStops = []
     </div>
   );
 }
-
-const CSS = `
-.pitwall { padding: 14px 0 0; }
-.pw-top { display: flex; align-items: center; gap: 28px; padding: 0 24px; flex-wrap: wrap; }
-.pw-lap { display: flex; align-items: baseline; gap: 8px; }
-.pw-controls { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.pw-scrub { position: relative; height: 16px; margin: 14px 24px 26px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; touch-action: none; user-select: none; }
-.pw-grid { display: grid; grid-template-columns: 360px minmax(0, 1fr) 360px; gap: 14px; padding: 0 24px; align-items: start; }
-.pw-engine { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: start; }
-.pw-reasons { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; display: grid; gap: 4px; }
-@media (max-width: 1200px) { .pw-grid { grid-template-columns: 340px minmax(0,1fr); } .pw-feed { grid-column: 1 / -1; } }
-@media (max-width: 820px) {
-  .pw-grid { grid-template-columns: 1fr; padding: 0 12px; }
-  .pw-top { padding: 0 16px; gap: 14px; }
-  .pw-scrub { margin: 12px 16px 24px; }
-  .pw-engine { grid-template-columns: 1fr; }
-  .pw-tower { order: 2; } .pw-feed { order: 3; }
-}
-`;

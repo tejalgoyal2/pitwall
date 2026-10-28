@@ -357,7 +357,7 @@ function Game(props: {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
           <div className="panel" style={{ padding: "6px 10px", position: "relative" }}>
-            <TrackMap pack={pack} t={t} cars={trackCars} status={st} height={340} />
+            <TrackMap pack={pack} t={t} cars={trackCars} status={st} height="clamp(230px, 62vw, 360px)" />
             {!startAt && (
               <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", background: "rgba(6,7,10,.72)" }}>
                 <div style={{ textAlign: "center", maxWidth: 440, padding: 20 }}>
