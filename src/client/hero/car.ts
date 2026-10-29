@@ -1,5 +1,8 @@
 // Procedural ground-effect era F1 car, built from lofted superellipse
 // sections, so there are no model files to license or download.
+// Styled like a good illustration rather than a photo: toon shading in three
+// flat bands plus ink outlines (scene.ts), slightly chunky proportions, and no
+// fiddly parts that would turn into noise once outlined.
 // Car frame: +X forward, +Y up, +Z to the driver's right. Units are metres
 // (a real car is ~5.6 m long, 2.0 m wide, 0.95 m tall).
 import * as THREE from "three";
@@ -33,7 +36,7 @@ function loft(st: Station[], seg = 28, capEnds = true): THREE.BufferGeometry {
   for (let i = 0; i < st.length - 1; i++) {
     for (let j = 0; j < seg; j++) {
       const a = i * seg + j, b = i * seg + ((j + 1) % seg), c = (i + 1) * seg + j, d = (i + 1) * seg + ((j + 1) % seg);
-      idx.push(a, c, b, b, c, d);
+      idx.push(a, b, c, b, d, c); // wound so normals face outward (the outline pass relies on it)
     }
   }
   if (capEnds) {
@@ -43,7 +46,7 @@ function loft(st: Station[], seg = 28, capEnds = true): THREE.BufferGeometry {
       pos.push(s.x, s.y, s.z ?? 0);
       for (let j = 0; j < seg; j++) {
         const a = i * seg + j, b = i * seg + ((j + 1) % seg);
-        if (flip) idx.push(ci, b, a); else idx.push(ci, a, b);
+        if (flip) idx.push(ci, a, b); else idx.push(ci, b, a);
       }
     }
   }
@@ -124,7 +127,7 @@ function wheel(radius: number, width: number, stripe: THREE.Material, rubber: TH
   g.add(tyre);
   // compound stripe on the outer sidewall (both faces, so it reads from either side)
   for (const s of [-1, 1]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.8, radius * 0.86, 48), stripe);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 0.74, radius * 0.84, 48), stripe);
     ring.position.z = s * (hw + 0.006);
     if (s < 0) ring.rotation.y = Math.PI;
     g.add(ring);
@@ -136,18 +139,30 @@ function wheel(radius: number, width: number, stripe: THREE.Material, rubber: TH
   return g;
 }
 
+let gradient: THREE.DataTexture | null = null;
+/** Three flat light bands: shadow, mid, lit. */
+export function bands() {
+  if (gradient) return gradient;
+  const d = new Uint8Array([120, 120, 120, 255, 196, 196, 196, 255, 255, 255, 255, 255]);
+  gradient = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+  gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
+  gradient.needsUpdate = true;
+  return gradient;
+}
+
 export function buildCar(l: Livery): THREE.Group {
   const car = new THREE.Group();
-  const paint = new THREE.MeshPhysicalMaterial({ color: l.body, roughness: 0.55 - l.gloss * 0.35, metalness: 0.15, clearcoat: l.gloss, clearcoatRoughness: 0.12 });
-  const accent = new THREE.MeshPhysicalMaterial({ color: l.accent, roughness: 0.4, metalness: 0.1, clearcoat: l.gloss * 0.8 });
-  const accent2 = new THREE.MeshPhysicalMaterial({ color: l.accent2 ?? l.accent, roughness: 0.4, metalness: 0.1, clearcoat: l.gloss * 0.8 });
-  const carbon = new THREE.MeshStandardMaterial({ color: l.carbon ?? "#0d0e11", roughness: 0.42, metalness: 0.35 });
-  const black = new THREE.MeshStandardMaterial({ color: "#050506", roughness: 0.8 });
-  const rubber = new THREE.MeshStandardMaterial({ color: "#121214", roughness: 0.92, metalness: 0 });
-  const rim = new THREE.MeshStandardMaterial({ color: "#16181c", roughness: 0.45, metalness: 0.5 });
-  const stripe = new THREE.MeshStandardMaterial({ color: l.tyre, roughness: 0.6, emissive: l.tyre, emissiveIntensity: 0.15, side: THREE.DoubleSide });
-  const helmet = new THREE.MeshPhysicalMaterial({ color: l.helmet, roughness: 0.25, clearcoat: 1 });
-  const visor = new THREE.MeshPhysicalMaterial({ color: "#0a0a0c", roughness: 0.05, metalness: 0.9, clearcoat: 1 });
+  const T = (color: string, outline = true) => {
+    const m = new THREE.MeshToonMaterial({ color, gradientMap: bands() });
+    if (!outline) m.userData.outlineParameters = { visible: false };
+    return m;
+  };
+  const paint = T(l.body), accent = T(l.accent), accent2 = T(l.accent2 ?? l.accent);
+  const carbon = T(l.carbon ?? "#2a2c31"), black = T("#16171a", false);
+  const rubber = T("#26272b"), rim = T("#3a3c42", false);
+  const stripe = new THREE.MeshBasicMaterial({ color: l.tyre, side: THREE.DoubleSide });
+  stripe.userData.outlineParameters = { visible: false };
+  const helmet = T(l.helmet), visor = T("#1d2230", false);
   const add = (g: THREE.BufferGeometry, m: THREE.Material, cast = true) => { const me = new THREE.Mesh(g, m); me.castShadow = cast; car.add(me); return me; };
 
   // ---- monocoque + nose + engine cover
@@ -208,7 +223,6 @@ export function buildCar(l: Livery): THREE.Group {
       { x: -1.1, w: 0.05, h: 0.02, y: 0.45, z: side * 0.46, n: 2 },
     ], 10), accent2);
     // mirrors
-    add(rod([0.42, 0.72, side * 0.3], [0.38, 0.8, side * 0.44], 0.012), carbon);
     const mir = add(loft([
       { x: 0.44, w: 0.12, h: 0.06, y: 0.82, z: side * 0.47, n: 3 },
       { x: 0.33, w: 0.14, h: 0.07, y: 0.82, z: side * 0.47, n: 3 },
@@ -223,22 +237,22 @@ export function buildCar(l: Livery): THREE.Group {
   ], 0.035), carbon).position.y = 0.045;
   const diff = add(plate([[-1.7, 0.09], [-2.55, 0.3], [-2.55, 0.33], [-1.7, 0.12]], 1.0), carbon);
   diff.position.y = 0;
-  const plank = add(new THREE.BoxGeometry(3.2, 0.012, 0.3), new THREE.MeshStandardMaterial({ color: "#3a2a1a", roughness: 0.9 }));
+  const plank = add(new THREE.BoxGeometry(3.2, 0.012, 0.3), T("#5a4632", false));
   plank.position.set(-0.4, 0.04, 0);
 
   // ---- front wing: four elements, spoon-shaped, plus endplates
-  for (let i = 0; i < 4; i++) {
-    const span = 1.84 - i * 0.04;
-    const e = add(aerofoil(0.24 - i * 0.03, 0.06, span, 0.1), i === 0 ? carbon : i === 3 ? accent : paint);
-    e.position.set(3.05 - i * 0.08, 0.085 + i * 0.045, 0);
-    e.rotation.z = -0.08 - i * 0.12;
+  for (let i = 0; i < 3; i++) {
+    const span = 1.86 - i * 0.05;
+    const e = add(aerofoil(0.27 - i * 0.04, 0.09, span, 0.1), i === 0 ? carbon : i === 2 ? accent : paint);
+    e.position.set(3.08 - i * 0.11, 0.09 + i * 0.065, 0);
+    e.rotation.z = -0.08 - i * 0.16;
   }
   for (const side of [-1, 1]) {
     const ep = add(plate([[3.08, 0.06], [2.6, 0.06], [2.55, 0.3], [2.9, 0.32], [3.1, 0.18]], 0.018), carbon);
     ep.position.z = side * 0.93;
   }
   // nose pylons into the wing
-  for (const side of [-1, 1]) add(rod([2.72, 0.22, side * 0.05], [2.8, 0.12, side * 0.09], 0.015), carbon);
+  for (const side of [-1, 1]) add(rod([2.72, 0.22, side * 0.05], [2.8, 0.12, side * 0.09], 0.024), carbon);
 
   // ---- rear wing: mainplane + DRS flap, swan neck, beam wing, endplates
   const main = add(aerofoil(0.3, 0.07, 1.0, 0.1), carbon);
@@ -255,7 +269,7 @@ export function buildCar(l: Livery): THREE.Group {
   }
   add(rod([-2.15, 0.55, 0], [-2.55, 0.9, 0], 0.025), carbon);
   // rain light
-  const lamp = add(new THREE.BoxGeometry(0.02, 0.05, 0.14), new THREE.MeshStandardMaterial({ color: "#300", emissive: "#ff2a2a", emissiveIntensity: 1.2 }), false);
+  const lamp = add(new THREE.BoxGeometry(0.02, 0.05, 0.14), new THREE.MeshBasicMaterial({ color: "#ff3b30" }), false);
   lamp.position.set(-2.62, 0.38, 0);
   lamp.name = "rainlight";
 
@@ -267,11 +281,11 @@ export function buildCar(l: Livery): THREE.Group {
   const vis = add(new THREE.SphereGeometry(0.132, 24, 12, -0.9, 1.8, 1.1, 0.55), visor, false);
   vis.position.copy(head.position); vis.scale.copy(head.scale); vis.rotation.y = 0;
   vis.rotation.z = 0;
-  add(tube([[-0.32, 0.72, 0.33], [-0.18, 0.92, 0.32], [0.18, 0.96, 0.27], [0.46, 0.95, 0.11], [0.54, 0.95, 0], [0.46, 0.95, -0.11], [0.18, 0.96, -0.27], [-0.18, 0.92, -0.32], [-0.32, 0.72, -0.33]], 0.026), carbon);
-  add(tube([[0.53, 0.95, 0], [0.62, 0.86, 0], [0.74, 0.74, 0]], 0.028), carbon);
+  add(tube([[-0.32, 0.72, 0.33], [-0.18, 0.92, 0.32], [0.18, 0.96, 0.27], [0.46, 0.95, 0.11], [0.54, 0.95, 0], [0.46, 0.95, -0.11], [0.18, 0.96, -0.27], [-0.18, 0.92, -0.32], [-0.32, 0.72, -0.33]], 0.034), carbon);
+  add(tube([[0.53, 0.95, 0], [0.62, 0.86, 0], [0.74, 0.74, 0]], 0.034), carbon);
 
   // ---- wheels + suspension
-  const FX = 1.8, RX = -1.82, R = 0.36;
+  const FX = 1.8, RX = -1.82, R = 0.375;
   const wheels: THREE.Group[] = [];
   for (const [x, z, w] of [[FX, 0.78, 0.3], [RX, 0.76, 0.4]] as const) {
     for (const side of [-1, 1]) {
@@ -280,13 +294,8 @@ export function buildCar(l: Livery): THREE.Group {
       wh.name = "wheel";
       car.add(wh); wheels.push(wh);
       const inner = side * 0.22, hub = side * (z - w / 2 - 0.02);
-      const isF = x > 0;
-      // wishbones (upper + lower, two legs each) and a push/pull rod
-      add(rod([x + 0.22, isF ? 0.4 : 0.35, inner], [x, 0.4, hub], 0.013), carbon);
-      add(rod([x - 0.22, isF ? 0.4 : 0.35, inner], [x, 0.4, hub], 0.013), carbon);
-      add(rod([x + 0.2, 0.22, inner], [x, 0.26, hub], 0.013), carbon);
-      add(rod([x - 0.25, 0.22, inner], [x, 0.26, hub], 0.013), carbon);
-      add(rod([x - 0.05, isF ? 0.58 : 0.2, side * 0.18], [x, isF ? 0.27 : 0.42, hub * 0.9], 0.011), carbon);
+      add(rod([x + 0.16, 0.4, inner], [x, 0.38, hub], 0.026), carbon);
+      add(rod([x - 0.16, 0.26, inner], [x, 0.3, hub], 0.026), carbon);
     }
   }
   car.userData.wheels = wheels;
@@ -296,6 +305,6 @@ export function buildCar(l: Livery): THREE.Group {
 
 export const LIVERY: Record<string, Livery> = {
   // inspired by the teams' colour schemes; no marks or logos
-  "Red Bull Racing": { body: "#1b2440", accent: "#d81f30", accent2: "#f2c230", carbon: "#0c0e14", helmet: "#24315e", gloss: 0.25, tyre: "#f0f0f0" },
-  Ferrari: { body: "#c4101c", accent: "#141414", accent2: "#f4f4f4", carbon: "#111", helmet: "#d71a28", gloss: 1, tyre: "#f0f0f0" },
+  "Red Bull Racing": { body: "#27346b", accent: "#e8303a", accent2: "#ffc72c", carbon: "#24262c", helmet: "#3a4c9a", gloss: 0.25, tyre: "#f0f0f0" },
+  Ferrari: { body: "#e0232c", accent: "#1e1e20", accent2: "#fff4e0", carbon: "#24262c", helmet: "#ffd23c", gloss: 1, tyre: "#f0f0f0" },
 };

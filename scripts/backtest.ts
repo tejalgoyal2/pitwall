@@ -15,6 +15,8 @@ import { engineDecider, gbmDecider, hybridDecider, neverBox, tyreLife, type Deci
 import { episodes, stopCategory, type StopCategory } from "../src/shared/eval";
 import { simulate, realStrategy, virtualAt, type Strategy } from "../src/shared/sim";
 import type { GbmModel } from "../src/shared/gbm";
+import type { Box1Model } from "../src/shared/box1";
+import { box1Decider } from "../src/shared/deciders";
 import { DEFAULT_OPTS, type EngineOpts } from "../src/shared/strategy";
 
 const args = process.argv.slice(2);
@@ -166,7 +168,13 @@ for (const name of ["gbm-pure", "gbm"]) {
   const f = `public/data/model/${name}.json`;
   if (existsSync(f)) ds.push(gbmDecider(JSON.parse(readFileSync(f, "utf8")) as GbmModel));
 }
-if (existsSync("public/data/model/gbm.json")) ds.push(hybridDecider(JSON.parse(readFileSync("public/data/model/gbm.json", "utf8")) as GbmModel));
+const b1: Box1Model | null = existsSync("public/data/model/box1.json") ? JSON.parse(readFileSync("public/data/model/box1.json", "utf8")) : null;
+if (b1) ds.push(box1Decider(b1));
+if (existsSync("public/data/model/gbm.json")) {
+  const g = JSON.parse(readFileSync("public/data/model/gbm.json", "utf8")) as GbmModel;
+  ds.push(hybridDecider(g));
+  if (b1) ds.push(hybridDecider(g, 0.5, b1));
+}
 console.log(`test ${testYear}: ${test.length} races; deciders: ${ds.map((d) => d.id).join(", ")}`);
 const t0 = Date.now();
 const T = shadow(ds, test);

@@ -9,6 +9,11 @@ import {
 } from "../lib";
 import { Info, Loading, ProbStrip, StintBar, Tower, TrackMap, Tyre } from "../components";
 import { realStrategy } from "../../shared/sim";
+import { box1 } from "../../shared/box1";
+import { features, FEATURES } from "../../shared/features";
+import { allowedCompounds } from "../../shared/deciders";
+import { liveTyreModel } from "../../shared/tyre";
+import { loadBox1 } from "../box1view";
 
 export const SPEEDS = [
   { ms: 9000, label: "½×" },
@@ -75,6 +80,14 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
   }, [done, focus, pack, model]);
   const probs = useFieldProbabilities(pack, model, Math.min(done, pack.laps - 2));
   const cur = calls[Math.min(done, pack.laps - 2) - 1] ?? null;
+  // BOX-1's second opinion for the same car and lap, computed here in the browser
+  const b1model = useAsync(loadBox1, []).data;
+  const second = useMemo(() => {
+    const L = Math.min(done, pack.laps - 2);
+    if (!b1model || L < 1) return null;
+    const f = features(pack, L, focus, liveTyreModel(pack, L));
+    return f ? box1(b1model, FEATURES, f.x, allowedCompounds(pack, L, f.me.used)) : null;
+  }, [b1model, pack, done, focus]);
 
   // ---- the LLM engineer: radio on big moments, answers questions; streamed step by step
   const [agent, setAgent] = useState<Record<string, AgentMsg>>({});
@@ -167,12 +180,12 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
       {/* ---- header */}
       <div className="pw-top">
         <div style={{ minWidth: 0 }}>
-          <Link to="/races" className="dim" style={{ fontSize: 13 }}>← All races</Link>
-          <div className="display" style={{ fontSize: 26, lineHeight: 1.1, marginTop: 2 }}>{pack.name.replace(" Grand Prix", " GP")} <span className="dim" style={{ fontWeight: 500 }}>{pack.year}</span></div>
+          <Link to="/races" className="dim" style={{ fontSize: 14.5 }}>← All races</Link>
+          <div className="display" style={{ fontSize: 32, lineHeight: 1, marginTop: 2, textTransform: "uppercase" }}>{pack.name.replace(" Grand Prix", " GP")} <span className="dim" style={{ fontWeight: 500 }}>{pack.year}</span></div>
         </div>
         <div className="pw-lap">
-          <span className="dim" style={{ fontSize: 13 }}>Lap</span>
-          <span className="num" style={{ fontSize: 40, lineHeight: 0.9 }}>{lap}</span>
+          <span className="dim" style={{ fontSize: 15, fontFamily: "var(--display)", fontWeight: 600, textTransform: "uppercase" }}>Lap</span>
+          <span className="num" style={{ fontSize: 48, lineHeight: 0.9 }}>{lap}</span>
           <span className="muted">/ {pack.laps}</span>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -191,7 +204,7 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
       <div className="scrub-legend">
         <span className="legend"><i style={{ background: "var(--real)" }} />{car.code}'s real stops</span>
         <span className="legend"><i style={{ background: "var(--ai)" }} />AI would have boxed</span>
-        <span className="legend"><i style={{ background: "var(--amber)" }} />Safety car</span>
+        <span className="legend"><i style={{ background: "var(--flag)" }} />Safety car</span>
         <span className="dim" style={{ marginLeft: "auto" }}>Drag to jump to any lap</span>
       </div>
 
@@ -219,10 +232,10 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
 
           <div className="panel focus-card">
             <div className="fc-head">
-              <span style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: car.color }} />
+              <span style={{ width: 6, alignSelf: "stretch", background: car.color }} />
               <div style={{ minWidth: 0 }}>
-                <div className="display" style={{ fontSize: 22, lineHeight: 1.1 }}>{car.name}</div>
-                <div className="dim" style={{ fontSize: 13.5 }}>{car.team}</div>
+                <div className="display" style={{ fontSize: 28, lineHeight: 1, textTransform: "uppercase" }}>{car.name}</div>
+                <div className="dim" style={{ fontSize: 14.5 }}>{car.team}</div>
               </div>
               <div className="fc-stats">
                 <Stat2 k="Position" v={myRow?.pos ? `P${myRow.pos}` : "—"} />
@@ -233,27 +246,32 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
             </div>
 
             <div className="fc-verdict">
-              <div>
-                <div className="eyebrow" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  The AI's call for {car.code}
+              <div className="board fc-board">
+                <div className="fcb-k">AI call · {car.code} · lap {Math.max(1, done)}
                   <Info title="How the AI decides">A learned model, trained on 2023–2025 pit stops, says <b>when</b> a team would box. A race simulator compares stopping now with staying out and picks the <b>tyre</b>. Neither sees anything after the current lap.</Info>
                 </div>
                 {cur ? (
                   <>
-                    <div className="verdict" data-box={cur.box}>{cur.box ? `Box now → ${COMPOUND_NAME[cur.engine.compound]}` : "Stay out"}</div>
-                    <div className="muted" style={{ fontSize: 14.5, marginTop: 6, maxWidth: 520 }}>{cur.engine.reasons[0]}</div>
+                    <div className={`plate fcb-v${cur.box ? " y" : ""}`}>{cur.box ? <>Box → {COMPOUND_NAME[cur.engine.compound]}</> : "Stay out"}</div>
+                    <div className="fcb-why">{cur.box && cur.engine.call === "STAY"
+                      ? <>Real pit walls usually box from this spot, so the learned model calls it. The simulator alone would wait: {cur.engine.reasons[0]?.replace(/^./, (c) => c.toLowerCase())}</>
+                      : cur.engine.reasons[0]}</div>
+                    <div className="fcb-row">
+                      <span>Pit chance <b className="plate">{Math.round(cur.p * 100)}%</b></span>
+                      {second && (
+                        <span title="BOX-1, our own decision model, run on the same lap">BOX-1 <b className="plate">{second.box ? "box" : "stay"} {Math.round(second.pBox * 100)}%</b> · next tyre <b className="plate">{COMPOUND_NAME[second.best]}</b>
+                          <Info title="A second opinion">BOX-1 is Pit Wall's own decision-only model. It answers the same two questions (box? which tyre?) with calibrated probabilities, and it runs right here in your browser.</Info>
+                        </span>
+                      )}
+                    </div>
                   </>
-                ) : <div className="verdict" style={{ color: "var(--dim)" }}>{done < 1 ? "Waiting for lap 1" : "Race over"}</div>}
+                ) : <div className="plate fcb-v" style={{ color: "#9a958b" }}>{done < 1 ? "Lights out soon" : "Chequered flag"}</div>}
               </div>
               {cur && (
                 <div className="fc-side">
-                  <div className="conf">
-                    <span className="dim" style={{ fontSize: 12.5 }}>Pit chance</span>
-                    <span className="num" style={{ fontSize: 26, color: cur.box ? "var(--ai)" : undefined }}>{Math.round(cur.p * 100)}%</span>
-                  </div>
                   <button className="btn ai sm" onClick={() => ask(`Why does the AI say ${cur.box ? "box" : "stay out"} for ${car.code} on lap ${cur.lap}?`)}>Ask the engineer why</button>
                   <details className="more">
-                    <summary>Show the simulator's plans</summary>
+                    <summary>The simulator's plans</summary>
                     <ul className="pw-reasons">
                       {cur.engine.reasons.slice(1, 4).map((r, i) => <li key={i}>{r}</li>)}
                       {cur.engine.boxNow && <li>If we box now: {cur.engine.boxNow.stops.map((s) => `lap ${s.lap} ${COMPOUND_NAME[s.cmp]}`).join(" → ")}</li>}
@@ -266,8 +284,8 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
 
             <div style={{ padding: "4px 20px 18px", display: "grid", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 13.5, fontWeight: 600, display: "flex", gap: 8, alignItems: "center" }}>Pit chance, lap by lap
-                  <Info>Each bar is the learned model's pit probability for {car.code} on that lap. Glacier bars crossed the AI's threshold. White ticks along the bottom are the team's real stops.</Info>
+                <span style={{ fontFamily: "var(--display)", fontSize: 17, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".03em", display: "flex", gap: 8, alignItems: "center" }}>Pit chance, lap by lap
+                  <Info>Each bar is the learned model's pit probability for {car.code} on that lap. Solid bars crossed the AI's threshold. Black ticks along the bottom are the team's real stops.</Info>
                 </span>
                 <span style={{ display: "flex", gap: 14 }}>
                   <span className="legend"><i style={{ background: "var(--ai)" }} />AI says box</span>
@@ -291,14 +309,14 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
         </div>
       </div>
       <div className="wrap dim" style={{ fontSize: 13, padding: "14px 28px 28px", maxWidth: "none" }}>
-        <Link to={`/play?race=${pack.id}&driver=${car.code}`} style={{ color: "var(--you)", fontWeight: 600 }}>Think you'd do better? Play this race as {car.code} →</Link>
+        <Link to={`/play?race=${pack.id}&driver=${car.code}`} className="link" style={{ color: "var(--you)" }}>Think you'd do better? Play this race as {car.code}</Link>
       </div>
     </div>
   );
 }
 
 function Stat2({ k, v }: { k: string; v: React.ReactNode }) {
-  return <div><div className="dim" style={{ fontSize: 12 }}>{k}</div><div className="num" style={{ fontSize: 17, fontWeight: 650 }}>{v}</div></div>;
+  return <div><div className="dim" style={{ fontSize: 13.5 }}>{k}</div><div className="num" style={{ fontSize: 21 }}>{v}</div></div>;
 }
 
 function RadioCard({ f }: { f: FeedItem }) {
@@ -359,54 +377,59 @@ export function Scrubber({ pack, p, onSeek, stops = [], fired = [], aiStops = []
   return (
     <div className="pw-scrub" ref={ref} role="slider" aria-label="Race progress" aria-valuemin={0} aria-valuemax={N} aria-valuenow={Math.floor(p)}
       onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); seek(e); }} onPointerMove={(e) => e.buttons && seek(e)} style={{ cursor: onSeek ? "pointer" : "default" }}>
-      {pack.status.split("").map((s, i) => s !== "G" && <div key={i} style={{ position: "absolute", left: `${(i / N) * 100}%`, width: `${100 / N}%`, top: 0, bottom: 0, background: s === "R" ? "var(--red)" : "var(--amber)", opacity: s === "V" ? 0.3 : 0.5 }} />)}
-      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(p / N) * 100}%`, background: "linear-gradient(90deg, transparent, rgba(236,233,227,.14))", borderRadius: 6 }} />
+      {pack.status.split("").map((s, i) => s !== "G" && <div key={i} style={{ position: "absolute", left: `${(i / N) * 100}%`, width: `${100 / N}%`, top: 0, bottom: 0, background: s === "R" ? "var(--red)" : "var(--flag)", opacity: s === "V" ? 0.45 : 0.9 }} />)}
+      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(p / N) * 100}%`, background: "var(--s3)", opacity: 0.6 }} />
       {stops.map((l) => <div key={`s${l}`} title={`Real stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, bottom: 1, width: 3, height: 8, borderRadius: 1, background: "var(--real)" }} />)}
       {fired.map((l) => <div key={`f${l}`} title={`AI would box, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, top: 1, width: 3, height: 8, borderRadius: 1, background: "var(--ai)" }} />)}
       {aiStops.map((l) => <div key={`a${l}`} title={`AI stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, top: 1, width: 3, height: 8, borderRadius: 1, background: "var(--ai)" }} />)}
       {youStops.map((l) => <div key={`y${l}`} title={`Your stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, bottom: 1, width: 3, height: 8, borderRadius: 1, background: "var(--you)" }} />)}
-      <div style={{ position: "absolute", left: `${(p / N) * 100}%`, top: -4, bottom: -4, width: 2, borderRadius: 1, background: "var(--text)", boxShadow: "0 0 10px rgba(236,233,227,.6)" }} />
+      <div style={{ position: "absolute", left: `${(p / N) * 100}%`, top: -4, bottom: -4, width: 2, borderRadius: 1, background: "var(--text)" }} />
       {[...Array(Math.floor(N / 10))].map((_, i) => <span key={i} className="mono" style={{ position: "absolute", left: `${(((i + 1) * 10) / N) * 100}%`, top: 22, fontSize: 11, color: "var(--dim)", transform: "translateX(-50%)" }}>{(i + 1) * 10}</span>)}
     </div>
   );
 }
 
 const WATCH_CSS = `
-.scrub-legend { display: flex; gap: 18px; padding: 0 28px; margin: -8px 0 16px; font-size: 12.5px; flex-wrap: wrap; align-items: center; }
-.onboard { margin: 0 28px 16px; display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; background: linear-gradient(90deg, rgba(134,200,255,.09), rgba(134,200,255,.02)); border: 1px solid rgba(134,200,255,.2); font-size: 14.5px; color: var(--muted); line-height: 1.55; }
+.scrub-legend { display: flex; gap: 18px; padding: 0 28px; margin: -8px 0 16px; font-size: 14px; flex-wrap: wrap; align-items: center; }
+.onboard { margin: 0 28px 16px; display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-left: 4px solid var(--ai); background: var(--s1); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15.5px; color: var(--muted); line-height: 1.5; }
 .onboard b { color: var(--text); }
-.onboard-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ai); flex: none; box-shadow: 0 0 0 4px rgba(134,200,255,.15); }
-.map-panel { padding: 8px 12px; background: radial-gradient(90% 90% at 50% 40%, rgba(255,255,255,.025), transparent 70%), var(--s1); }
+.onboard-dot { display: none; }
+.map-panel { padding: 8px 12px; }
 .focus-card { overflow: hidden; }
-.fc-head { display: flex; gap: 14px; align-items: center; padding: 18px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.fc-head { display: flex; gap: 14px; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--line-2); flex-wrap: wrap; }
 .fc-stats { display: flex; gap: 26px; margin-left: auto; flex-wrap: wrap; }
-.fc-verdict { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; padding: 18px 20px; align-items: start; }
-.verdict { font-family: var(--display); font-stretch: 118%; font-weight: 800; font-size: clamp(26px, 3vw, 38px); line-height: 1.05; letter-spacing: -0.02em; margin-top: 8px; }
-.verdict[data-box="true"] { color: var(--ai); }
+.fc-verdict { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 16px; padding: 16px 18px; align-items: start; }
+.fc-board { padding: 14px 16px; display: grid; gap: 6px; }
+.fcb-k { font-family: var(--display); font-weight: 600; font-size: 15px; letter-spacing: .05em; text-transform: uppercase; color: #9a958b; display: flex; gap: 8px; align-items: center; }
+.fcb-k .info, .fcb-row .info { border-color: #6d6961; color: #9a958b; }
+.fcb-v { font-size: clamp(34px, 3.6vw, 50px); }
+.fcb-why { color: #cfcac0; font-size: 15px; max-width: 560px; }
+.fcb-row { display: flex; gap: 20px; flex-wrap: wrap; color: #9a958b; font-size: 14.5px; margin-top: 4px; padding-top: 8px; border-top: 1px solid #2c2c2c; align-items: center; }
+.fcb-row span { display: inline-flex; gap: 6px; align-items: baseline; }
+.fcb-row b { color: var(--board-ink); font-size: 19px; }
 .fc-side { display: grid; gap: 10px; justify-items: end; }
-.conf { display: grid; justify-items: end; line-height: 1.1; }
-.more summary { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; text-align: right; }
+.more summary { cursor: pointer; font-size: 14px; color: var(--muted); list-style: none; text-align: right; }
 .more summary::-webkit-details-marker { display: none; }
 .more summary::after { content: " ▾"; }
 .more[open] summary::after { content: " ▴"; }
-.more .pw-reasons { margin-top: 10px; max-width: 360px; font-size: 13.5px; }
+.more .pw-reasons { margin-top: 10px; max-width: 340px; font-size: 14px; }
 .pw-feed { display: flex; flex-direction: column; max-height: calc(100vh - 210px); }
 .feed-filters { display: flex; gap: 6px; padding: 12px 14px 4px; flex-wrap: wrap; }
-.feed-filters .chip.on { color: var(--text); background: rgba(255,255,255,.1); border-color: var(--line-2); }
-.feed-list { flex: 1; padding: 10px 14px; display: grid; gap: 10px; align-content: start; min-height: 160px; }
-.radio.eng::before { background: var(--purple); }
-.radio .q { font-family: var(--serif); font-style: italic; font-size: 17px; color: var(--text); margin-bottom: 6px; line-height: 1.3; }
-.radio .answer { font-size: 14.5px; line-height: 1.6; color: var(--text); margin-top: 6px; }
+.feed-filters .chip.on { color: var(--bg); background: var(--text); border-color: var(--text); }
+.feed-list { flex: 1; padding: 10px 14px; display: grid; gap: 8px; align-content: start; min-height: 160px; }
+.radio.eng { border-left-color: var(--purple); }
+.radio .q { font-family: var(--display); font-weight: 600; font-size: 19px; color: var(--text); margin-bottom: 6px; line-height: 1.2; }
+.radio .answer { font-size: 15.5px; line-height: 1.55; color: var(--text); margin-top: 6px; }
 .steps { margin-top: 10px; }
-.steps summary { cursor: pointer; font-size: 12.5px; color: var(--dim); }
-.steps ol { list-style: none; margin: 8px 0 0; padding: 0 0 0 10px; border-left: 1px dashed var(--line-2); display: grid; gap: 5px; }
-.steps li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; font-size: 12.5px; align-items: baseline; }
-.steps li .sn { font-family: var(--mono); color: var(--muted); white-space: nowrap; }
+.steps summary { cursor: pointer; font-size: 13.5px; color: var(--dim); }
+.steps ol { list-style: none; margin: 8px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-2); display: grid; gap: 5px; }
+.steps li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; font-size: 13.5px; align-items: baseline; }
+.steps li .sn { font-family: var(--display); font-weight: 600; color: var(--muted); white-space: nowrap; }
 .steps li.tool .sn { color: var(--ai); }
 .steps li .ss { color: var(--dim); min-width: 0; }
-.steps li .sm { font-family: var(--mono); color: var(--dim); font-size: 11.5px; }
-.askbox { border-top: 1px solid var(--line); padding: 12px 14px 14px; display: grid; gap: 10px; }
+.steps li .sm { color: var(--dim); font-size: 12.5px; }
+.askbox { border-top: 1px solid var(--line-2); padding: 12px 14px 14px; display: grid; gap: 10px; }
 .ask-sugg { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.ask-sugg .chip { white-space: nowrap; }
-@media (max-width: 820px) { .fc-verdict { grid-template-columns: 1fr; } .fc-side { justify-items: start; } .conf { justify-items: start; } .more summary { text-align: left; } .fc-stats { margin-left: 0; gap: 18px; } .scrub-legend, .onboard { margin-left: 16px; margin-right: 16px; padding-left: 16px; } .scrub-legend { padding: 0; } .pw-feed { max-height: none; } }
+.ask-sugg .chip { white-space: nowrap; text-transform: none; font-family: var(--ui); font-weight: 500; font-size: 13.5px; letter-spacing: 0; }
+@media (max-width: 820px) { .fc-verdict { grid-template-columns: 1fr; } .fc-side { justify-items: start; } .more summary { text-align: left; } .fc-stats { margin-left: 0; gap: 18px; } .scrub-legend, .onboard { margin-left: 16px; margin-right: 16px; } .scrub-legend { padding: 0; } .pw-feed { max-height: none; } }
 `;

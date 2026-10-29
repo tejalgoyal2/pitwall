@@ -9,7 +9,7 @@ import { useReveal } from "./Home";
 
 const SECTIONS = [
   ["problem", "The problem"], ["data", "Data"], ["tyres", "Tyre model"], ["strategists", "Three strategists"], ["eval", "Evaluation"],
-  ["mistakes", "What I got wrong"], ["agent", "The LLM engineer"], ["mcp", "MCP server"], ["realtime", "Multiplayer"], ["intro", "The intro"], ["next", "What's next"],
+  ["box1", "BOX-1"], ["mistakes", "What I got wrong"], ["agent", "The LLM engineer"], ["mcp", "MCP server"], ["realtime", "Multiplayer"], ["intro", "The intro"], ["next", "What's next"],
 ] as const;
 
 export default function Story() {
@@ -32,8 +32,7 @@ export default function Story() {
     <div ref={root} className="story">
       <style>{STORY_CSS}</style>
       <header className="wrap story-head">
-        <div className="eyebrow ai">Case study</div>
-        <h1 className="h1" style={{ fontSize: "clamp(44px, 6.4vw, 92px)", marginTop: 16, maxWidth: 1000 }}>Building an AI race engineer, <span className="serif">and measuring it honestly.</span></h1>
+        <h1 className="h1" style={{ fontSize: "clamp(52px, 7vw, 104px)", maxWidth: 1100 }}>Building an AI race engineer, and measuring it honestly</h1>
         <p className="lead" style={{ marginTop: 22, maxWidth: 720 }}>Pit Wall replays real Formula 1 races from timing data, lets an AI make the pit-stop calls, and lets you try to beat it. This is how it works, what I measured, and what I got wrong along the way.</p>
         <div className="meta">
           <div><span>Built by</span>Tejal Goyal, solo</div>
@@ -101,8 +100,16 @@ export default function Story() {
             <Link to="/lab" className="btn ghost sm" style={{ marginTop: 8 }}>Full tables, calibration and error analysis <span className="arr">→</span></Link>
           </Chapter>
 
+          {/* ------------------------------------------------------------ box-1 */}
+          <Chapter id="box1" n="06" title="BOX-1: building our own decision model">
+            <p>The plan was to compare against TypeSafe's Jev, a "decision-only" model that answers typed questions with calibrated probabilities instead of text. Jev is paid, so I built the same idea myself. <b>BOX-1</b> is a small two-headed network written in plain numpy: one head answers <i>box this lap?</i>, the other <i>which tyre would the team fit?</i> It has {e?.box1 ? e.box1.params.toLocaleString() : "2,814"} parameters, ships as 10 KB and runs in the browser in microseconds, so it costs no server time at all.</p>
+            <p>It is temperature-scaled on 2025, so its probabilities are honest (calibration error {e?.box1 ? (e.box1.test_ece * 100).toFixed(1) : "0.4"}% on 2026). As a timer it ties the trees on event F1 even though it ranks laps worse (ROC-AUC {e?.box1?.test_auc_roc?.toFixed(2) ?? "0.76"} vs {e?.train?.variants?.gbm?.test_auc_roc?.toFixed(2) ?? "0.81"}). Its real win is tyres: it picks the compound the team fitted {e?.shadow?.["box-1"] ? Math.round(e.shadow["box-1"].event.compoundAcc * 100) : 55}% of the time, against {e?.shadow?.hybrid ? Math.round(e.shadow.hybrid.event.compoundAcc * 100) : 35}% for the simulator.</p>
+            <p>The twist: the closed-loop judge likes BOX-1's tyres <i>less</i>. The judge and the simulator share the same lap-time model, so the judge prefers the simulator's choices, while teams choose tyres for reasons neither can see, like which sets they have left. Matching the experts and pleasing the model pull in different directions, and the site shows both numbers.</p>
+            <Link to="/lab#box1" className="btn ghost sm" style={{ marginTop: 8 }}>The contract, calibration and full comparison <span className="arr">→</span></Link>
+          </Chapter>
+
           {/* ------------------------------------------------------------ mistakes */}
-          <Chapter id="mistakes" n="06" title="What I got wrong first">
+          <Chapter id="mistakes" n="07" title="What I got wrong first">
             <div className="mist">
               <Mistake n="+40s" t="My first backtest said the AI beat F1 teams by 40 seconds a race.">It was the labels. Red-flag tyre changes and one-lap stint artefacts were being counted as pit stops, so the "real" strategies looked terrible. Typed pit markers and stints backed by pit records brought it to +0.1s. <b>Lesson: when a result looks too good, audit the data before the model.</b></Mistake>
               <Mistake n="0/16" t="The learned model missed every weather stop in the test season.">Rain is rare in training data, so the trees never learned it. I added the simulator's weather crossover to the hybrid. That fix was informed by the test set, so I report it as such, and the pure-model numbers stay blind.</Mistake>
@@ -112,7 +119,7 @@ export default function Story() {
           </Chapter>
 
           {/* ------------------------------------------------------------ agent */}
-          <Chapter id="agent" n="07" title="The LLM engineer: an agent with tools">
+          <Chapter id="agent" n="08" title="The LLM engineer: an agent with tools">
             <p>The engineer is a tool-calling agent. It gets a short briefing (timing, simulator, pit model), can call up to 8 tools for more, and must answer as structured JSON: the call, the tyre, its confidence, a radio line and its reasoning. Every tool is <b>clamped to the current lap</b>, so it can't peek at the future, and the strategy history is set by the server, never by the model.</p>
             <AgentDiagram />
             <p>Models are routed across free providers (Groq, Gemini, Mistral, OpenRouter when keys are set, and Cloudflare Workers AI, which is always on), each behind a circuit breaker. If they all fail, the simulator and the tree model answer with a templated radio call. On the Watch page you can ask it anything about the race and watch each tool call stream in.</p>
@@ -120,25 +127,26 @@ export default function Story() {
           </Chapter>
 
           {/* ------------------------------------------------------------ mcp */}
-          <Chapter id="mcp" n="08" title="An MCP server, so other agents can use it">
+          <Chapter id="mcp" n="09" title="An MCP server, so other agents can use it">
             <p>The <b>Model Context Protocol</b> is an open standard that lets AI assistants like Claude, ChatGPT or Cursor call tools hosted somewhere else. Pit Wall exposes the same 8 strategy tools at <code className="inline">/mcp</code>. Connect it, and you can ask your own assistant <i>"what would the simulator do for Norris on lap 20 at Silverstone?"</i>. It calls the tools and answers from the real data.</p>
             <McpBox />
           </Chapter>
 
           {/* ------------------------------------------------------------ realtime */}
-          <Chapter id="realtime" n="09" title="Real-time multiplayer on Durable Objects">
+          <Chapter id="realtime" n="10" title="Real-time multiplayer on Durable Objects">
             <p>Each multiplayer room is a Cloudflare Durable Object: one small stateful server per room, close to its players. It owns the race clock, validates every pit call (no calls after pit entry, no two stops in a row), broadcasts them over WebSockets, and at the flag scores everyone with the same simulator the browser uses, then writes results to D1. Clients only sync a start time and the calls; every browser renders the same instant from the same number.</p>
             <RoomDiagram />
           </Chapter>
 
           {/* ------------------------------------------------------------ intro */}
-          <Chapter id="intro" n="10" title="The intro you saw">
-            <p>The opening shot is a real moment: lap 37 at Las Vegas 2023, Verstappen passing Leclerc for the lead. The circuit is built from the OpenF1 GPS trace of the race. The cars are modelled in code from lofted cross-sections, with no downloaded assets, and their tyres show the real compound they were on. The camera move is a single interpolation in polar coordinates, with a log-scaled distance so the zoom feels even. It ends on the live map, where every car is exactly where the timing data puts it.</p>
+          <Chapter id="intro" n="11" title="The intro you saw">
+            <p>The opening shot is a real moment: lap 37 at Las Vegas 2023, Verstappen passing Leclerc for the lead. The circuit is built from the OpenF1 GPS trace of the race. The WebGL canvas is transparent with no ground or sky, so the track is drawn straight onto the page and the cars cast their shadows on it. The cars are modelled in code from lofted cross-sections (no downloaded assets) and drawn like an illustration: toon shading in three bands and ink outlines. Their tyres show the compound they were really on.</p>
+            <p>The camera move is one interpolation in polar coordinates, with the distance on a log scale so the zoom feels even. The track's shader morphs from asphalt with kerbs into a printed map line as the camera climbs, and the two real cars shrink into map icons. From there every dot is where the timing data puts it.</p>
             <Link to="/" className="btn ghost sm">Watch it again <span className="arr">→</span></Link>
           </Chapter>
 
           {/* ------------------------------------------------------------ next */}
-          <Chapter id="next" n="11" title="What's next">
+          <Chapter id="next" n="12" title="What's next">
             <ul className="nextlist">
               <li><b>Traffic in the judge.</b> Model where a car rejoins and how long it's stuck, so closed-loop scores stop flattering aggressive strategies.</li>
               <li><b>Confidence intervals.</b> Bootstrap over races, so differences between strategists come with error bars.</li>
@@ -208,11 +216,11 @@ function PitWindow({ pack }: { pack: RacePack }) {
         onPointerMove={(ev) => { const r = ref.current!.getBoundingClientRect(); const l = Math.round(((ev.clientX - r.left) / r.width * W - P.l) / (W - P.l - P.r) * (pack.laps - 1) + 1); setHover(Math.max(3, Math.min(pack.laps - 3, l))); }}
         onPointerLeave={() => setHover(null)} role="img" aria-label="Race time versus stop lap">
         {pack.status.split("").map((s, i) => s !== "G" && <rect key={i} x={x(i + 1) - 3} width={(W - P.l - P.r) / (pack.laps - 1)} y={P.t} height={H - P.t - P.b} fill="var(--amber)" opacity={s === "V" ? 0.07 : 0.12} />)}
-        {[lo, 0, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? "rgba(236,233,227,.35)" : "var(--line)"} strokeDasharray={v === 0 ? "4 4" : undefined} /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Geist Mono">{v > 0 ? "+" : ""}{v.toFixed(0)}s</text></g>)}
-        {[10, 20, 30, 40, 50, 60, 70].filter((l) => l < pack.laps).map((l) => <text key={l} x={x(l)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Geist Mono">L{l}</text>)}
+        {[lo, 0, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--line-2)" : "var(--line)"} strokeDasharray={v === 0 ? "4 4" : undefined} /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Barlow">{v > 0 ? "+" : ""}{v.toFixed(0)}s</text></g>)}
+        {[10, 20, 30, 40, 50, 60, 70].filter((l) => l < pack.laps).map((l) => <text key={l} x={x(l)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Barlow">L{l}</text>)}
         <path d={path} fill="none" stroke="var(--ai)" strokeWidth={2.2} strokeLinejoin="round" />
-        {data.real.map((s) => <g key={s.lap}><line x1={x(s.lap)} x2={x(s.lap)} y1={P.t} y2={H - P.b} stroke="var(--real)" strokeWidth={1.5} /><text x={x(s.lap) + 5} y={P.t + 12} fontSize={11.5} fill="var(--real)" fontFamily="Geist">real stop · L{s.lap}</text></g>)}
-        {data.best && <g><circle cx={x(data.best.lap)} cy={y(data.best.d)} r={5} fill="var(--ai)" /><text x={x(data.best.lap)} y={y(data.best.d) + 20} textAnchor="middle" fontSize={11.5} fill="var(--ai)" fontFamily="Geist">best · L{data.best.lap}</text></g>}
+        {data.real.map((s) => <g key={s.lap}><line x1={x(s.lap)} x2={x(s.lap)} y1={P.t} y2={H - P.b} stroke="var(--real)" strokeWidth={1.5} /><text x={x(s.lap) + 5} y={P.t + 12} fontSize={11.5} fill="var(--real)" fontFamily="Barlow">real stop · L{s.lap}</text></g>)}
+        {data.best && <g><circle cx={x(data.best.lap)} cy={y(data.best.d)} r={5} fill="var(--ai)" /><text x={x(data.best.lap)} y={y(data.best.d) + 20} textAnchor="middle" fontSize={11.5} fill="var(--ai)" fontFamily="Barlow">best · L{data.best.lap}</text></g>}
         {hp && <g><line x1={x(hp.lap)} x2={x(hp.lap)} y1={P.t} y2={H - P.b} stroke="var(--muted)" strokeDasharray="2 3" /><circle cx={x(hp.lap)} cy={y(hp.d)} r={4} fill="var(--text)" /></g>}
       </svg>
       <figcaption className="dim">
@@ -243,8 +251,8 @@ function TyreCurves({ pack }: { pack: RacePack }) {
         <div style={{ display: "flex", gap: 12 }}>{used.map((c) => <span key={c} className="legend"><Tyre c={c} />{COMPOUND_NAME[c]}</span>)}</div>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", display: "block" }} role="img" aria-label="Tyre degradation curves">
-        {[0, hi / 2, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--line)" /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Geist Mono">+{v.toFixed(1)}s</text></g>)}
-        {[0, 10, 20, 30].map((a) => <text key={a} x={x(a)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Geist Mono">{a} laps</text>)}
+        {[0, hi / 2, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--line)" /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Barlow">+{v.toFixed(1)}s</text></g>)}
+        {[0, 10, 20, 30].map((a) => <text key={a} x={x(a)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Barlow">{a} laps</text>)}
         {used.map((c) => <path key={c} d={Array.from({ length: A + 1 }, (_, a) => `${a ? "L" : "M"}${x(a).toFixed(1)},${y(val(c, a)).toFixed(1)}`).join("")} fill="none" stroke={COMPOUND_COLOR[c]} strokeWidth={2.4} />)}
       </svg>
       <figcaption className="dim">Fitted on every car's clean laps of this race (the "hindsight" model the game is scored with). The live model the AI uses is refitted each lap on laps so far.</figcaption>
@@ -255,7 +263,7 @@ function TyreCurves({ pack }: { pack: RacePack }) {
 // ---------------------------------------------------------------- eval bars
 function EvalBars({ e }: { e: any }) {
   const rows = [
-    ["tyre-life", "Tyre-age rule", "var(--dim)"], ["engine", "Race simulator", "var(--amber)"], ["gbm-pure", "Learned model, no simulator features", "rgba(134,200,255,.55)"],
+    ["tyre-life", "Tyre-age rule", "var(--dim)"], ["engine", "Race simulator", "var(--amber)"], ["gbm-pure", "Learned model, no simulator features", "#8ea0e6"],
     ["gbm", "Learned model", "var(--ai)"], ["hybrid", "Hybrid (used in the product)", "var(--ai)"],
   ].filter(([k]) => e.shadow[k]);
   const max = Math.max(...rows.map(([k]) => e.shadow[k].event.f1)) * 1.15;
@@ -282,7 +290,7 @@ function EvalBars({ e }: { e: any }) {
 // ---------------------------------------------------------------- diagrams
 function AgentDiagram() {
   const box = (x: number, y: number, w: number, h: number, t: string, s: string, c = "var(--line-2)") => (
-    <g><rect x={x} y={y} width={w} height={h} rx={12} fill="var(--s2)" stroke={c} /><text x={x + 14} y={y + 24} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Geist">{t}</text>{s.split("\n").map((l, i) => <text key={i} x={x + 14} y={y + 44 + i * 16} fontSize={12} fill="var(--dim)" fontFamily="Geist">{l}</text>)}</g>
+    <g><rect x={x} y={y} width={w} height={h} rx={2} fill="var(--s1)" stroke={c} /><text x={x + 14} y={y + 24} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Barlow">{t}</text>{s.split("\n").map((l, i) => <text key={i} x={x + 14} y={y + 44 + i * 16} fontSize={12} fill="var(--dim)" fontFamily="Barlow">{l}</text>)}</g>
   );
   const arr = (d: string) => <path d={d} fill="none" stroke="var(--dim)" strokeWidth={1.3} markerEnd="url(#sa)" />;
   return (
@@ -291,12 +299,12 @@ function AgentDiagram() {
         <defs><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--dim)" /></marker></defs>
         {box(10, 20, 170, 74, "Briefing", "timing tower\nsimulator · pit model")}
         {box(230, 20, 190, 74, "LLM (free pool)", "Groq · Gemini · Mistral\n→ Workers AI fallback", "rgba(182,145,255,.5)")}
-        {box(470, 20, 280, 74, "Tools, clamped to this lap", "race state · tyre model · simulator\npit model · projections · race control", "rgba(134,200,255,.4)")}
+        {box(470, 20, 280, 74, "Tools, clamped to this lap", "race state · tyre model · simulator\npit model · projections · race control", "var(--ai)")}
         {box(230, 150, 190, 74, "Structured answer", "{ call, tyre, confidence,\n  radio, reasoning }")}
         {box(470, 150, 280, 74, "Trace + cache", "every step streamed to the UI\ncached and logged in D1")}
         {box(10, 150, 170, 74, "No model left?", "simulator + trees answer\nwith a templated radio", "rgba(242,193,78,.4)")}
         {arr("M180,57 L228,57")}{arr("M420,47 L468,47")}{arr("M468,70 L422,70")}{arr("M325,94 L325,148")}{arr("M420,187 L468,187")}{arr("M228,187 L182,187")}
-        <text x={444} y={40} fontSize={11} fill="var(--dim)" fontFamily="Geist" textAnchor="middle">≤4 rounds</text>
+        <text x={444} y={40} fontSize={11} fill="var(--dim)" fontFamily="Barlow" textAnchor="middle">≤4 rounds</text>
       </svg>
     </figure>
   );
@@ -307,15 +315,15 @@ function RoomDiagram() {
     <figure className="panel fig" style={{ overflowX: "auto" }}>
       <svg viewBox="0 0 760 200" style={{ width: "100%", minWidth: 600, display: "block" }} role="img" aria-label="Multiplayer architecture">
         <defs><marker id="sb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--dim)" /></marker></defs>
-        {[0, 1, 2].map((i) => <g key={i}><rect x={10} y={14 + i * 60} width={150} height={46} rx={10} fill="var(--s2)" stroke="rgba(255,133,71,.45)" /><text x={24} y={42 + i * 60} fontSize={13.5} fill="var(--text)" fontFamily="Geist">Player {i + 1} · browser</text></g>)}
-        <rect x={270} y={34} width={240} height={130} rx={14} fill="var(--s2)" stroke="rgba(134,200,255,.45)" />
-        <text x={288} y={62} fontSize={14.5} fontWeight={600} fill="var(--text)" fontFamily="Geist">RaceRoom · Durable Object</text>
-        {["authoritative start time", "validates every pit call", "broadcasts calls", "alarm at the flag: scores all"].map((t, i) => <text key={t} x={288} y={86 + i * 19} fontSize={12.5} fill="var(--dim)" fontFamily="Geist">{t}</text>)}
-        <rect x={610} y={64} width={140} height={70} rx={12} fill="var(--s2)" stroke="var(--line-2)" />
-        <text x={626} y={92} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Geist">D1</text>
-        <text x={626} y={112} fontSize={12} fill="var(--dim)" fontFamily="Geist">results · leaderboard</text>
+        {[0, 1, 2].map((i) => <g key={i}><rect x={10} y={14 + i * 60} width={150} height={46} rx={2} fill="var(--s1)" stroke="var(--you)" /><text x={24} y={42 + i * 60} fontSize={13.5} fill="var(--text)" fontFamily="Barlow">Player {i + 1} · browser</text></g>)}
+        <rect x={270} y={34} width={240} height={130} rx={2} fill="var(--s1)" stroke="var(--ai)" />
+        <text x={288} y={62} fontSize={14.5} fontWeight={600} fill="var(--text)" fontFamily="Barlow">RaceRoom · Durable Object</text>
+        {["authoritative start time", "validates every pit call", "broadcasts calls", "alarm at the flag: scores all"].map((t, i) => <text key={t} x={288} y={86 + i * 19} fontSize={12.5} fill="var(--dim)" fontFamily="Barlow">{t}</text>)}
+        <rect x={610} y={64} width={140} height={70} rx={2} fill="var(--s1)" stroke="var(--line-2)" />
+        <text x={626} y={92} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Barlow">D1</text>
+        <text x={626} y={112} fontSize={12} fill="var(--dim)" fontFamily="Barlow">results · leaderboard</text>
         {[0, 1, 2].map((i) => <path key={i} d={`M160,${37 + i * 60} C215,${37 + i * 60} 215,99 268,99`} fill="none" stroke="var(--dim)" strokeWidth={1.2} markerEnd="url(#sb)" />)}
-        <text x={190} y={12} fontSize={11.5} fill="var(--dim)" fontFamily="Geist">WebSocket</text>
+        <text x={190} y={12} fontSize={11.5} fill="var(--dim)" fontFamily="Barlow">WebSocket</text>
         <path d="M510,99 L608,99" fill="none" stroke="var(--dim)" strokeWidth={1.2} markerEnd="url(#sb)" />
       </svg>
     </figure>
@@ -337,7 +345,7 @@ function Traces() {
           {rows.map((r: any, i: number) => (
             <tr key={i}>
               <td className="mono dim" style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>{String(r.created_at).slice(5, 16)}</td>
-              <td style={{ fontSize: 13.5 }}>{r.kind === "ask" ? <>Question about {r.driver}, lap {r.lap}: <span className="serif" style={{ fontSize: 15 }}>“{String(r.question).slice(0, 70)}”</span></> : <>Pit call for {r.driver}, lap {r.lap}: <b>{r.call}</b>{r.compound ? ` ${r.compound}` : ""}</>}</td>
+              <td style={{ fontSize: 13.5 }}>{r.kind === "ask" ? <>Question about {r.driver}, lap {r.lap}: <span style={{ fontSize: 15, fontWeight: 600 }}>“{String(r.question).slice(0, 70)}”</span></> : <>Pit call for {r.driver}, lap {r.lap}: <b>{r.call}</b>{r.compound ? ` ${r.compound}` : ""}</>}</td>
               <td className="dim" style={{ fontSize: 12.5 }}>{r.source === "llm" ? String(r.model ?? "").replace("@cf/", "").replace(/^meta\//, "") : "fallback"}</td>
               <td className="n">{(r.ms / 1000).toFixed(1)}s</td>
             </tr>
@@ -360,7 +368,7 @@ function McpBox() {
       <div className="dim" style={{ fontSize: 13.5, margin: "14px 0 8px" }}>Or call a tool directly:</div>
       <pre className="code">{`curl -s ${url} -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_strategy_engine","arguments":{"race_id":9189,"lap":30,"driver":"LEC"}}}'`}</pre>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 14 }}>
-        {["list_races", "get_race_state", "get_tyre_model", "run_strategy_engine", "pit_model_probability", "project_strategy", "race_control", "evaluate_strategy_hindsight"].map((t) => <code key={t} className="inline">{t}</code>)}
+        {["list_races", "get_race_state", "get_tyre_model", "run_strategy_engine", "pit_model_probability", "project_strategy", "box1_decide", "race_control", "evaluate_strategy_hindsight"].map((t) => <code key={t} className="inline">{t}</code>)}
       </div>
     </figure>
   );
@@ -368,28 +376,29 @@ function McpBox() {
 
 const STORY_CSS = `
 .story-head { padding-top: 72px; padding-bottom: 56px; }
-.meta { display: flex; flex-wrap: wrap; gap: 14px 40px; margin-top: 34px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 15px; }
-.meta span { display: block; color: var(--dim); font-size: 12.5px; margin-bottom: 2px; }
+.meta { display: flex; flex-wrap: wrap; gap: 14px 40px; margin-top: 34px; padding-top: 16px; border-top: 3px solid var(--text); font-size: 16px; }
+.meta span { display: block; color: var(--dim); font-size: 14px; margin-bottom: 2px; }
+.tldr > * { background: transparent !important; border: 0 !important; border-top: 1.5px solid var(--text) !important; border-radius: 0 !important; }
 .story-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 56px; align-items: start; }
 .toc { position: sticky; top: 96px; display: grid; gap: 2px; border-left: 1px solid var(--line); }
-.toc a { font-size: 13.5px; color: var(--dim); padding: 6px 0 6px 16px; margin-left: -1px; border-left: 2px solid transparent; transition: color .2s, border-color .2s; }
+.toc a { font-size: 15px; color: var(--dim); padding: 6px 0 6px 16px; margin-left: -1px; border-left: 2px solid transparent; transition: color .2s, border-color .2s; }
 .toc a:hover { color: var(--muted); }
-.toc a.on { color: var(--text); border-left-color: var(--ai); }
+.toc a.on { color: var(--text); border-left-color: var(--text); font-weight: 600; }
 .chapters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 96px; max-width: 820px; padding-bottom: 40px; min-width: 0; }
 .chapter, .fig { min-width: 0; }
 .chapter { scroll-margin-top: 90px; }
-.ch-n { color: var(--ai); font-size: 13px; margin-bottom: 10px; }
+.ch-n { color: var(--you); font-family: var(--display); font-weight: 800; font-size: 22px; margin-bottom: 6px; }
 .chapter .prose { max-width: none; }
 .chapter .prose a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .chapter .prose .info { margin-left: 6px; position: relative; top: -1px; }
 .fig { margin: 22px 0; padding: 18px 20px; }
 .fig-h { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; margin-bottom: 14px; flex-wrap: wrap; color: var(--text); }
-.fig figcaption { font-size: 13.5px; margin-top: 10px; line-height: 1.55; }
+.fig figcaption { font-size: 14.5px; margin-top: 10px; line-height: 1.55; }
 .facts { margin: 22px 0; gap: 12px; }
-.fact { padding: 16px; border-radius: 14px; background: rgba(255,255,255,.025); border: 1px solid var(--line); color: var(--text); }
+.fact { padding: 14px 0; border-top: 1.5px solid var(--text); color: var(--text); }
 .ebar { display: grid; grid-template-columns: minmax(150px, 280px) 1fr 56px; gap: 14px; align-items: center; }
-.eb-track { height: 10px; border-radius: 5px; background: rgba(255,255,255,.05); overflow: hidden; }
-.eb-track i { display: block; height: 100%; border-radius: 5px; }
+.eb-track { height: 10px; background: var(--s3); overflow: hidden; }
+.eb-track i { display: block; height: 100%; }
 .mist { display: grid; gap: 14px; }
 .mistake { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 20px; padding: 22px; align-items: start; }
 .mk-n { font-size: 30px; color: var(--you); line-height: 1; }

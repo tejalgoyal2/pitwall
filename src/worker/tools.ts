@@ -8,6 +8,8 @@ import { snapshot, statusAt, type VirtualCar } from "../shared/state";
 import { decide } from "../shared/strategy";
 import { features, FEATURES } from "../shared/features";
 import { predict, project, type GbmModel } from "../shared/gbm";
+import { box1, type Box1Model } from "../shared/box1";
+import { allowedCompounds } from "../shared/deciders";
 import { simulate, virtualAt, type Strategy } from "../shared/sim";
 import type { ToolDef } from "./llm";
 
@@ -32,6 +34,32 @@ export function loadModel(env: DataEnv, name = "gbm") {
   let p = modelCache.get(name);
   if (!p) { p = asset<GbmModel>(env, `/data/model/${name}.json`).catch(() => null); modelCache.set(name, p); }
   return p;
+}
+
+let box1Cache: Promise<Box1Model | null> | null = null;
+export function loadBox1(env: DataEnv) { return (box1Cache ??= asset<Box1Model>(env, "/data/model/box1.json").catch(() => null)); }
+
+/**
+ * BOX-1 answers in the same shape as a decision-only model: one typed
+ * multiple-choice answer per question, each with calibrated probabilities.
+ */
+export async function box1Answer(env: DataEnv, a: { race_id: number; lap: number; driver: string; stops?: { lap: number; compound: Compound }[] }) {
+  const pack = await loadPack(env, a.race_id);
+  const ci = carIndex(pack, a.driver);
+  const lap = Math.max(1, Math.min(Math.floor(a.lap), pack.laps - 1));
+  const m = liveTyreModel(pack, lap);
+  const f = features(pack, lap, ci, m, virtFor(pack, ci, lap, a.stops));
+  const model = await loadBox1(env);
+  if (!f || !model) return null;
+  const r = box1(model, FEATURES, f.x, allowedCompounds(pack, lap, f.me.used));
+  const NAME: Record<string, string> = { S: "soft", M: "medium", H: "hard", I: "inter", W: "wet" };
+  return {
+    model: `${model.name}@${model.version}`, lap, driver: pack.cars[ci].code,
+    answers: {
+      pit_call: { choice: r.box ? "box" : "stay", probabilities: { box: r3(r.pBox), stay: r3(1 - r.pBox) }, threshold: model.threshold },
+      compound: { choice: NAME[r.best], probabilities: Object.fromEntries(Object.entries(r.compound).map(([k, v]) => [NAME[k], r3(v)])) },
+    },
+  };
 }
 
 export function carIndex(pack: RacePack, driver: string | number): number {
@@ -151,6 +179,14 @@ export const TOOLS: Record<string, ToolImpl> = {
       const p = predict(model, project(model, FEATURES, f.x));
       return { probability: r3(p), threshold: r3(model.threshold), says: p >= model.threshold ? "BOX" : "STAY", trained_on: model.trained_on };
     },
+  },
+  box1_decide: {
+    live: true,
+    def: {
+      name: "box1_decide", description: "BOX-1, Pit Wall's own decision-only model (a small multi-task network trained on 2023–2025): calibrated probabilities for 'box at the end of the next lap?' and for which compound a team would fit. Fast instinct, not a simulation.",
+      parameters: { type: "object", properties: { ...raceArgs, ...driverArg, ...stopsArg }, required: ["race_id", "lap", "driver"] },
+    },
+    async run(env, a) { return (await box1Answer(env, a as any)) ?? { note: "car not running or model unavailable" }; },
   },
   project_strategy: {
     live: true,

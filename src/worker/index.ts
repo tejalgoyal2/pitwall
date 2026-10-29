@@ -4,7 +4,7 @@ import { ask, engineer, type AskReq, type EngineerReq } from "./agent";
 import { poolStatus, type LlmEnv } from "./llm";
 import { mcp } from "./mcp";
 import { jevDecide, type JevEnv } from "./jev";
-import { loadPack, carIndex, runTool, TOOLS } from "./tools";
+import { loadPack, carIndex, runTool, TOOLS, box1Answer } from "./tools";
 export { RaceRoom } from "./room";
 
 export interface Env extends LlmEnv, JevEnv {
@@ -113,6 +113,20 @@ export default {
       }
 
       if (p === "/api/jev" && req.method === "POST") return json(await jevDecide(env, await req.json()));
+
+      // BOX-1 with a Jev-style typed contract: { state: {race_id, lap, driver}, questions: {pit_call?, compound?} }
+      if (p === "/api/decide" && req.method === "POST") {
+        const b: any = await req.json().catch(() => ({}));
+        const st = b.state ?? b;
+        const asked = Object.keys(b.questions ?? { pit_call: {}, compound: {} });
+        const bad = asked.filter((q) => q !== "pit_call" && q !== "compound");
+        if (bad.length) return json({ error: `unsupported question(s): ${bad.join(", ")}`, supported: ["pit_call", "compound"] }, { status: 400 });
+        if (!Number.isFinite(+st.race_id) || !Number.isFinite(+st.lap) || !st.driver) return json({ error: "state needs race_id, lap and driver" }, { status: 400 });
+        const t = performance.now();
+        const r = await box1Answer(env, { race_id: +st.race_id, lap: +st.lap, driver: String(st.driver), stops: st.stops });
+        if (!r) return json({ error: "that car is not running on this lap" }, { status: 404 });
+        return json({ ...r, answers: Object.fromEntries(asked.map((q) => [q, (r.answers as any)[q]])), ms: Math.round((performance.now() - t) * 100) / 100 });
+      }
 
       if (p.startsWith("/api/tool/") && req.method === "POST") {
         return json(await runTool(env, p.slice("/api/tool/".length), await req.json()));

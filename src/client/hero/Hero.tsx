@@ -8,7 +8,7 @@ function webgl() {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; }
 }
 
-/** Full-bleed cinematic canvas. Children are the page's headline layer. */
+/** Transparent canvas laid over the page; the headline sits beside it, not on it. */
 export function Hero({ pack, onPhase, fallback }: { pack: RacePack; onPhase?: (p: "chase" | "crane" | "map") => void; fallback: React.ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);

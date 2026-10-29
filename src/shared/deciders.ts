@@ -7,6 +7,7 @@ import { features, FEATURES } from "./features";
 import { predict, project, type GbmModel } from "./gbm";
 import { snapshot, statusAt, type CarState, type VirtualCar } from "./state";
 import { MAX_STINT } from "./tyre";
+import { box1, type Box1Model } from "./box1";
 
 export interface Call { box: boolean; compound: Compound; p: number; engine?: EngineDecision }
 export interface Decider {
@@ -68,14 +69,41 @@ export function gbmDecider(model: GbmModel, id = model.name, label = id === "gbm
   };
 }
 
+/** Compounds a car may sensibly fit now: wets only in the wet, and a dry race must end on two dry compounds. */
+export function allowedCompounds(pack: RacePack, lap: number, used: Compound[]): Compound[] {
+  const wet = wetShare(pack, lap) > 0.4 || !!pack.weather[lap - 1]?.[2] && wetShare(pack, lap) > 0.15;
+  if (wet) return ["I", "W"];
+  const dryUsed = new Set(used.filter((c) => DRY.includes(c)));
+  const wetRace = pack.cars.some((c) => c.cmp.some((x) => x === "I" || x === "W"));
+  const lastStop = pack.laps - lap <= 12 && !wetRace && dryUsed.size === 1;
+  return (["S", "M", "H"] as Compound[]).filter((c) => !lastStop || !dryUsed.has(c));
+}
+
+/** BOX-1 on its own: its pit head decides when, its compound head decides what. */
+export function box1Decider(model: Box1Model): Decider {
+  return {
+    id: "box-1", label: "BOX-1 (our decision model)", kind: "decision-model",
+    call(pack, lap, ci, m, virt, snap) {
+      const r = features(pack, lap, ci, m, virt, snap);
+      if (!r) return { box: false, compound: "M", p: 0 };
+      const a = box1(model, FEATURES, r.x, allowedCompounds(pack, lap, r.me.used));
+      // the same legality guard every strategist gets: a dry race needs two dry compounds
+      const dryUsed = new Set(r.me.used.filter((c) => DRY.includes(c)));
+      const wetRace = pack.cars.some((c) => c.cmp.some((x) => x === "I" || x === "W"));
+      const mustStop = !wetRace && dryUsed.size < 2 && pack.laps - lap <= 3;
+      return { box: a.box || !!r.engine.weather || mustStop, compound: a.best, p: a.pBox, engine: r.engine };
+    },
+  };
+}
+
 /**
  * What the game and the replay use: the learned model decides *when* (it best
  * matches real pit walls), the engine can still trigger a stop it is confident
  * about, and a legality guard makes sure a dry race always gets two compounds.
  */
-export function hybridDecider(model: GbmModel, engineBoost = 0.5): Decider {
+export function hybridDecider(model: GbmModel, engineBoost = 0.5, tyres?: Box1Model | null): Decider {
   return {
-    id: "hybrid", label: "Hybrid (learned timing + engine)", kind: "ml",
+    id: tyres ? "hybrid-box1" : "hybrid", label: tyres ? "Hybrid + BOX-1 tyre choice" : "Hybrid (learned timing + engine)", kind: "ml",
     call(pack, lap, ci, m, virt, snap) {
       const r = features(pack, lap, ci, m, virt, snap);
       if (!r) return { box: false, compound: "M", p: 0 };
@@ -88,6 +116,8 @@ export function hybridDecider(model: GbmModel, engineBoost = 0.5): Decider {
       // the engine's explicit slick/inter crossover rule caught them all, so it overrides here
       const box = p >= model.threshold || (e.call === "BOX" && p >= model.threshold * engineBoost) || !!e.weather || mustStop;
       let compound = e.compound;
+      // BOX-1's compound head learned from what teams actually fit; the simulator only knows lap time
+      if (tyres && box) compound = box1(tyres, FEATURES, r.x, allowedCompounds(pack, lap, r.me.used)).best;
       if (mustStop && dryUsed.has(compound)) compound = (["M", "H", "S"] as Compound[]).find((c) => !dryUsed.has(c)) ?? "M";
       return { box, compound, p, engine: e };
     },
