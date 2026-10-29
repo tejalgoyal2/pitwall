@@ -157,7 +157,7 @@ export function decide(
   let score = raceTimeDelta - margin;
   const compound = boxNow.stops[0].cmp;
   if (raceTimeDelta > 0) reasons.push(`Boxing now is ${raceTimeDelta.toFixed(1)}s quicker to the flag than the best stay-out plan`);
-  else reasons.push(`Staying out is ${(-raceTimeDelta).toFixed(1)}s quicker — next stop around lap ${stayOut?.stops[0]?.lap ?? "—"}`);
+  else reasons.push(`Staying out is ${(-raceTimeDelta).toFixed(1)}s quicker — ${stayOut?.stops[0]?.lap ? `next stop around lap ${stayOut.stops[0].lap}` : "these tyres can make the flag"}`);
   if (st === "S" || st === "V") reasons.push(`${st === "S" ? "Safety car" : "VSC"}: stop costs ~${lossNow.toFixed(0)}s instead of ${pack.pitLoss.toFixed(0)}s`);
 
   // ---- track position --------------------------------------------------

@@ -19,8 +19,9 @@ export interface ChatResult { message: ChatMessage; provider: string; model: str
 
 export interface LlmEnv {
   AI: Ai;
-  GROQ_API_KEY?: string; CEREBRAS_API_KEY?: string; GEMINI_API_KEY?: string;
+  GROQ_API_KEY?: string; GEMINI_API_KEY?: string;
   OPENROUTER_API_KEY?: string; MISTRAL_API_KEY?: string;
+  GROQ_MODEL?: string; GEMINI_MODEL?: string; OPENROUTER_MODEL?: string; MISTRAL_MODEL?: string;
   WORKERS_AI_MODEL?: string;
 }
 
@@ -66,11 +67,12 @@ function workersAI(env: LlmEnv, model: string): Provider {
 
 export function providers(env: LlmEnv): Provider[] {
   const p: Provider[] = [];
-  if (env.CEREBRAS_API_KEY) p.push(openAI("cerebras", "https://api.cerebras.ai/v1", env.CEREBRAS_API_KEY, "llama-3.3-70b"));
-  if (env.GROQ_API_KEY) p.push(openAI("groq", "https://api.groq.com/openai/v1", env.GROQ_API_KEY, "llama-3.3-70b-versatile"));
-  if (env.GEMINI_API_KEY) p.push(openAI("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", env.GEMINI_API_KEY, "gemini-2.5-flash"));
-  if (env.MISTRAL_API_KEY) p.push(openAI("mistral", "https://api.mistral.ai/v1", env.MISTRAL_API_KEY, "mistral-small-latest"));
-  if (env.OPENROUTER_API_KEY) p.push(openAI("openrouter", "https://openrouter.ai/api/v1", env.OPENROUTER_API_KEY, "meta-llama/llama-3.3-70b-instruct:free", { "HTTP-Referer": "https://pitwall.tgoyal.me", "X-Title": "Pit Wall" }));
+  // All four have a no-card free tier (Oct 2026). Model ids are overridable
+  // because free catalogues rotate.
+  if (env.GROQ_API_KEY) p.push(openAI("groq", "https://api.groq.com/openai/v1", env.GROQ_API_KEY, env.GROQ_MODEL ?? "llama-3.3-70b-versatile"));
+  if (env.GEMINI_API_KEY) p.push(openAI("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", env.GEMINI_API_KEY, env.GEMINI_MODEL ?? "gemini-3.5-flash-lite"));
+  if (env.MISTRAL_API_KEY) p.push(openAI("mistral", "https://api.mistral.ai/v1", env.MISTRAL_API_KEY, env.MISTRAL_MODEL ?? "mistral-small-latest"));
+  if (env.OPENROUTER_API_KEY) p.push(openAI("openrouter", "https://openrouter.ai/api/v1", env.OPENROUTER_API_KEY, env.OPENROUTER_MODEL ?? "openrouter/free", { "HTTP-Referer": "https://pitwall.tgoyal.me", "X-Title": "Pit Wall" }));
   const wa = env.WORKERS_AI_MODEL ?? "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
   p.push(workersAI(env, wa));
   if (wa !== "@cf/meta/llama-4-scout-17b-16e-instruct") p.push(workersAI(env, "@cf/meta/llama-4-scout-17b-16e-instruct"));

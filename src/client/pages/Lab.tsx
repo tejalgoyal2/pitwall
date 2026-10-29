@@ -1,5 +1,5 @@
 import { Link, loadEval, useAsync } from "../lib";
-import { Loading } from "../components";
+import { Info, Loading } from "../components";
 
 const pct = (x: number | null | undefined, d = 0) => (x == null ? "—" : `${(x * 100).toFixed(d)}%`);
 const CAT_LABEL: Record<string, string> = {
@@ -12,11 +12,11 @@ function Bars({ items, max = 1, fmt = (v: number) => pct(v) }: { items: { label:
     <div style={{ display: "grid", gap: 6 }}>
       {items.map((it) => (
         <div key={it.label} style={{ display: "grid", gridTemplateColumns: "190px 1fr 56px", gap: 10, alignItems: "center" }}>
-          <span style={{ fontSize: 13 }} className="muted">{it.label}{it.sub && <span className="dim mono" style={{ fontSize: 11 }}> {it.sub}</span>}</span>
-          <div style={{ height: 10, background: "var(--panel-3)", borderRadius: 2, overflow: "hidden" }}>
-            <div style={{ width: `${Math.max(0, Math.min(1, (it.v ?? 0) / max)) * 100}%`, height: "100%", background: it.color }} />
+          <span style={{ fontSize: 14 }} className="muted">{it.label}{it.sub && <span className="dim mono" style={{ fontSize: 11 }}> {it.sub}</span>}</span>
+          <div style={{ height: 10, background: "rgba(255,255,255,.05)", borderRadius: 5, overflow: "hidden" }}>
+            <div style={{ width: `${Math.max(0, Math.min(1, (it.v ?? 0) / max)) * 100}%`, height: "100%", background: it.color, borderRadius: 5 }} />
           </div>
-          <span className="mono" style={{ fontSize: 12, textAlign: "right" }}>{it.v == null ? "—" : fmt(it.v)}</span>
+          <span className="mono" style={{ fontSize: 13, textAlign: "right" }}>{it.v == null ? "—" : fmt(it.v)}</span>
         </div>
       ))}
     </div>
@@ -34,8 +34,8 @@ function Reliability({ bins }: { bins: [number | null, number | null, number][] 
       <line x1={x(0)} y1={s(0)} x2={x(max)} y2={s(max)} stroke="var(--dim)" strokeDasharray="3 3" />
       <polyline points={pts.map((b) => `${x(b[0])},${s(b[1])}`).join(" ")} fill="none" stroke="var(--ai)" strokeWidth={2} />
       {pts.map((b, i) => <circle key={i} cx={x(b[0])} cy={s(b[1])} r={2 + Math.log10(b[2])} fill="var(--ai)"><title>{`predicted ${pct(b[0], 1)} · observed ${pct(b[1], 1)} · n=${b[2]}`}</title></circle>)}
-      <text x={12} y={206} fontSize={8} fill="var(--dim)" fontFamily="JetBrains Mono">predicted →</text>
-      <text x={14} y={20} fontSize={8} fill="var(--dim)" fontFamily="JetBrains Mono">observed</text>
+      <text x={12} y={206} fontSize={8} fill="var(--dim)" fontFamily="Geist">predicted →</text>
+      <text x={14} y={20} fontSize={8} fill="var(--dim)" fontFamily="Geist">observed</text>
     </svg>
   );
 }
@@ -53,23 +53,23 @@ export default function Lab() {
   const cats = Object.keys(sh.gbm?.byCategory ?? sh.engine?.byCategory ?? {});
 
   return (
-    <div className="wrap" style={{ paddingTop: 36 }}>
-      <div className="eyebrow">The Lab · evaluation generated {new Date(e.generated).toLocaleString()}</div>
-      <h1 className="h2" style={{ marginTop: 8 }}>Is the AI any good? Measured honestly.</h1>
-      <p className="lead">Every strategist is tested on the <b style={{ color: "var(--text)" }}>{e.testYear} season, held out entirely</b> — {e.testRaces.length} races it never trained on or tuned against. The learned model trains on {train?.split?.train ?? "2023–2024"}, picks its threshold on {train?.split?.val ?? "2025"}, and is refit on both before the single test run. Engine knobs are grid-searched on training races only.</p>
+    <div className="wrap" style={{ paddingTop: 52, paddingBottom: 40 }}>
+      <div className="eyebrow ai">The Lab · generated {new Date(e.generated).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</div>
+      <h1 className="h2" style={{ marginTop: 12 }}>Is the AI any good? <span className="serif">Measured on a season it never saw.</span></h1>
+      <p className="lead">Every strategist is tested on the <b style={{ color: "var(--text)" }}>{e.testYear} season</b>: {e.testRaces.length} races it never trained on or was tuned against. Training used {train?.split?.train ?? "2023–2024"}, with {train?.split?.val ?? "2025"} for picking thresholds.</p>
 
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", marginTop: 22 }}>
-        <div className="panel" style={{ padding: 18 }}>
-          <div className="h3" style={{ fontSize: 17 }}>Shadow mode</div>
-          <div className="muted" style={{ fontSize: 14 }}>On every lap of every car, each strategist calls BOX or STAY from the real race state <i>before</i> the team acts. A call counts as a hit if a real stop happens within 2 laps. This measures <b style={{ color: "var(--text)" }}>agreement with real F1 strategists</b>, who are good but not ground truth.</div>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", marginTop: 28 }}>
+        <div className="panel" style={{ padding: 20 }}>
+          <div className="h3" style={{ fontSize: 17, display: "flex", gap: 8, alignItems: "center" }}>Shadow mode <Info>On every lap of every car, each strategist calls box or stay from the race state <b>before</b> the team acts. A call is a hit if a real stop follows within two laps. This measures agreement with real F1 strategists, who are good but not always right.</Info></div>
+          <div className="muted" style={{ fontSize: 15 }}>Does it call the stops real teams made?</div>
         </div>
-        <div className="panel" style={{ padding: 18 }}>
-          <div className="h3" style={{ fontSize: 17 }}>Closed loop</div>
-          <div className="muted" style={{ fontSize: 14 }}>The strategist runs one car's whole race — its own tyres, its own stops — and a hindsight tyre model of that race scores the finishing time against the team's real strategy. This measures <b style={{ color: "var(--text)" }}>value</b>, but the judge is a model too (see caveats).</div>
+        <div className="panel" style={{ padding: 20 }}>
+          <div className="h3" style={{ fontSize: 17, display: "flex", gap: 8, alignItems: "center" }}>Closed loop <Info>The strategist runs one car's whole race with its own tyres and stops. A hindsight tyre model of that race scores the finishing time against the team's real strategy. The judge is a model too, so read the caveats.</Info></div>
+          <div className="muted" style={{ fontSize: 15 }}>If it ran the race, would the car finish higher?</div>
         </div>
-        <div className="panel" style={{ padding: 18 }}>
-          <div className="h3" style={{ fontSize: 17 }}>No look-ahead</div>
-          <div className="muted" style={{ fontSize: 14 }}>Live strategists only see laps already completed: the tyre model is re-estimated each lap from the field's laps so far, shrunk to a pre-race prior from last year's visit to that circuit. Features are computed by one shared function in training and in production.</div>
+        <div className="panel" style={{ padding: 20 }}>
+          <div className="h3" style={{ fontSize: 17, display: "flex", gap: 8, alignItems: "center" }}>No look-ahead <Info>Live strategists only see laps already completed. The tyre model is refitted every lap on the laps so far, shrunk toward last year's model of the circuit. One shared feature function is used in training and in production.</Info></div>
+          <div className="muted" style={{ fontSize: 15 }}>The AI never sees anything after the current lap.</div>
         </div>
       </div>
 
@@ -107,7 +107,7 @@ export default function Lab() {
               ))}
               <tr>
                 <td><span style={{ display: "inline-block", width: 8, height: 8, background: KIND_COLOR["decision-model"], marginRight: 8 }} />TypeSafe Jev (decision model)</td>
-                <td className="n dim" colSpan={9} style={{ textAlign: "left" }}>Adapter built (<code className="inline">src/worker/jev.ts</code>), not run: no API key — TypeSafe paused new sign-ups.</td>
+                <td className="n dim" colSpan={9} style={{ textAlign: "left", fontFamily: "var(--ui)" }}>Not run. Jev is a paid API with no free tier, and this project only uses free services. The adapter is in <code className="inline">src/worker/jev.ts</code>.</td>
               </tr>
             </tbody>
           </table>

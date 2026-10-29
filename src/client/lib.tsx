@@ -187,6 +187,29 @@ export async function askEngineer(body: { race_id: number; lap: number; driver: 
   return r.json();
 }
 
+/** POST and read a server-sent event stream (fetch, so it can carry a body). */
+export async function streamPost(url: string, body: unknown, onEvent: (event: string, data: any) => void, signal?: AbortSignal) {
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
+  if (!r.ok || !r.body) throw new Error(`${url} ${r.status}`);
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      const ev = /^event: (.*)$/m.exec(chunk)?.[1] ?? "message";
+      const data = /^data: (.*)$/m.exec(chunk)?.[1];
+      if (data) { try { onEvent(ev, JSON.parse(data)); } catch { /* ignore a bad frame */ } }
+    }
+  }
+}
+
+export interface AgentStep { kind: "tool" | "model"; name: string; ms: number; summary?: string }
+
 export function useKey(handler: (e: KeyboardEvent) => void) {
   const h = useRef(handler); h.current = handler;
   useEffect(() => {

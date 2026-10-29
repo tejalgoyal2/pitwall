@@ -1,34 +1,46 @@
-import { useMemo } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Compound, RacePack } from "../shared/types";
 import { COMPOUND_COLOR, COMPOUND_NAME } from "../shared/types";
 import { progressAt } from "../shared/state";
 import { fmtGap, Link, type TowerRow, useLocation } from "./lib";
 
 // ---------------------------------------------------------------- brand
+/** The mark is a tyre roundel whose compound band is split: glacier (AI) and ember (you). */
 export function Logo({ size = 1 }: { size?: number }) {
   return (
     <Link to="/" className="logo" aria-label="Pit Wall home" style={{ transform: `scale(${size})`, transformOrigin: "left center" }}>
-      <svg className="logo-mark" viewBox="0 0 40 28" aria-hidden>
-        <path d="M2 26 L12 2 H20 L10 26 Z" fill="var(--ai)" />
-        <path d="M18 26 L28 2 H36 L26 26 Z" fill="var(--you)" />
+      <svg className="logo-mark" viewBox="0 0 32 32" aria-hidden>
+        <circle cx="16" cy="16" r="15" fill="#17181b" />
+        <path d="M16 4.5 A11.5 11.5 0 0 1 16 27.5" fill="none" stroke="var(--ai)" strokeWidth="3.4" strokeLinecap="round" />
+        <path d="M16 27.5 A11.5 11.5 0 0 1 16 4.5" fill="none" stroke="var(--you)" strokeWidth="3.4" strokeLinecap="round" strokeDasharray="0 0" />
+        <circle cx="16" cy="16" r="5.2" fill="#2a2d33" />
       </svg>
-      <span className="logo-word">PIT WALL <small>v0.1 · OPENF1</small></span>
+      <span className="logo-word">PIT WALL</span>
     </Link>
   );
 }
 
 export function Nav() {
   const loc = useLocation();
-  const on = (p: string) => (loc === p || (p !== "/" && loc.startsWith(p)) ? "on" : "");
+  const path = loc.split("?")[0];
+  const over = path === "/";
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const f = () => setScrolled(scrollY > 40);
+    f(); addEventListener("scroll", f, { passive: true });
+    return () => removeEventListener("scroll", f);
+  }, []);
+  const on = (p: string) => (path === p || (p !== "/" && path.startsWith(p)) ? "on" : "");
   return (
-    <nav className="nav">
+    <nav className={`nav${over ? " over" : ""}${over && scrolled ? " solid" : ""}`}>
       <div className="wrap">
         <Logo />
         <div className="links">
           <Link to="/races" className={on("/races") || on("/watch")}>Races</Link>
-          <Link to="/play" className={on("/play")}>Play</Link>
           <Link to="/lab" className={on("/lab")}>Lab</Link>
-          <Link to="/how" className={`long ${on("/how")}`}>How it works</Link>
+          <Link to="/story" className={`long ${on("/story")}`}>How it's built</Link>
+          <Link to="/play" className={`cta ${on("/play")}`}>Play</Link>
         </div>
       </div>
     </nav>
@@ -38,19 +50,59 @@ export function Nav() {
 export function Footer() {
   return (
     <footer className="footer">
-      <div className="wrap" style={{ display: "flex", gap: 24, flexWrap: "wrap", justifyContent: "space-between" }}>
-        <div>
-          <Logo size={0.8} />
-          <div style={{ marginTop: 10, maxWidth: 520 }}>
-            Timing data from <a href="https://openf1.org" target="_blank" rel="noreferrer" style={{ color: "var(--muted)" }}>OpenF1</a>. Unofficial fan project, not associated with Formula 1 companies. F1, FORMULA ONE and related marks are trademarks of Formula One Licensing B.V.
+      <div className="wrap" style={{ display: "flex", gap: 32, flexWrap: "wrap", justifyContent: "space-between" }}>
+        <div style={{ maxWidth: 560 }}>
+          <Logo size={0.9} />
+          <div style={{ marginTop: 14, lineHeight: 1.6 }}>
+            Timing data from <a href="https://openf1.org" target="_blank" rel="noreferrer" style={{ color: "var(--muted)", textDecoration: "underline", textUnderlineOffset: 3 }}>OpenF1</a>. An unofficial fan project, not associated with the Formula 1 companies. F1 and related marks are trademarks of Formula One Licensing B.V. Team colours are used to tell cars apart; there are no team logos.
           </div>
         </div>
-        <div className="mono" style={{ fontSize: 12 }}>
-          MCP · <code className="inline">POST /mcp</code><br />
-          Built by Tejal Goyal
+        <div style={{ display: "grid", gap: 6, alignContent: "start" }}>
+          <Link to="/story" style={{ color: "var(--muted)" }}>How it's built</Link>
+          <Link to="/lab" style={{ color: "var(--muted)" }}>Evaluation</Link>
+          <Link to="/story#mcp" style={{ color: "var(--muted)" }}>MCP server</Link>
+          <span style={{ marginTop: 6 }}>Built by Tejal Goyal</span>
         </div>
       </div>
     </footer>
+  );
+}
+
+// ---------------------------------------------------------------- info tips
+/** A small "i" that explains a term on hover, focus or tap, so pages can stay short. */
+export function Info({ children, title, label = "What does this mean?" }: { children: React.ReactNode; title?: string; label?: string }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const id = useId();
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const w = Math.min(320, innerWidth - 24);
+    const h = tip.current?.offsetHeight ?? 80;
+    const left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2));
+    const below = r.bottom + 10 + h < innerHeight;
+    setPos({ left, top: below ? r.bottom + 10 : r.top - 10 - h });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !btn.current?.contains(e.target as Node)) setOpen(false); };
+    const off = () => setOpen(false);
+    addEventListener("pointerdown", close); addEventListener("keydown", close); addEventListener("scroll", off, { passive: true, capture: true });
+    return () => { removeEventListener("pointerdown", close); removeEventListener("keydown", close); removeEventListener("scroll", off, { capture: true } as any); };
+  }, [open]);
+  return (
+    <>
+      <button ref={btn} type="button" className="info" aria-label={label} aria-expanded={open} aria-describedby={open ? id : undefined}
+        onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>i</button>
+      {open && createPortal(
+        <div ref={tip} id={id} role="tooltip" className="tip" style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: Math.min(320, innerWidth - 24) }}>
+          {title && <div className="tip-t">{title}</div>}
+          {children}
+        </div>, document.body)}
+    </>
   );
 }
 
@@ -66,16 +118,20 @@ export function Tyre({ c, lg, title }: { c: Compound | null | undefined; lg?: bo
 
 export function CompoundPicker({ value, onChange, options = ["S", "M", "H", "I", "W"] as Compound[], disabled }: { value: Compound; onChange: (c: Compound) => void; options?: Compound[]; disabled?: boolean }) {
   return (
-    <div style={{ display: "flex", gap: 8 }}>
-      {options.map((c, i) => (
-        <button key={c} disabled={disabled} onClick={() => onChange(c)} title={`${COMPOUND_NAME[c]} (${i + 1})`}
-          style={{
-            border: 0, background: value === c ? "var(--panel-3)" : "transparent", padding: 6, borderRadius: 10, cursor: "pointer",
-            boxShadow: value === c ? `inset 0 0 0 2px ${COMPOUND_COLOR[c]}` : "inset 0 0 0 1px var(--line)", opacity: disabled ? 0.5 : 1,
-          }}>
-          <Tyre c={c} lg />
-        </button>
-      ))}
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="radiogroup" aria-label="Tyre compound">
+      {options.map((c) => {
+        const on = value === c;
+        return (
+          <button key={c} role="radio" aria-checked={on} disabled={disabled} onClick={() => onChange(c)} title={`${COMPOUND_NAME[c]} · key ${["S", "M", "H", "I", "W"].indexOf(c) + 1}`}
+            style={{
+              display: "grid", justifyItems: "center", gap: 4, border: 0, background: on ? "rgba(255,255,255,.07)" : "transparent", padding: "8px 8px 6px", borderRadius: 12, cursor: "pointer", minWidth: 58,
+              boxShadow: on ? `inset 0 0 0 2px ${COMPOUND_COLOR[c]}` : "inset 0 0 0 1px var(--line)", opacity: disabled ? 0.5 : 1, transition: "background .15s, box-shadow .15s",
+            }}>
+            <Tyre c={c} lg />
+            <span style={{ fontSize: 11.5, color: on ? "var(--text)" : "var(--dim)", fontWeight: 500 }}>{COMPOUND_NAME[c]}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -104,41 +160,75 @@ function useTrackGeometry(track: [number, number][]) {
   }, [track]);
 }
 
+// Top-down silhouette (front wing, nose, sidepods, rear wing, wheels), nose toward +x, ~5.6 units long.
+const CAR_BODY = "M2.82,0.06 L1.6,0.2 L1.0,0.27 L0.62,0.32 L0.48,0.74 L-0.55,0.76 L-1.35,0.6 L-1.9,0.38 L-2.5,0.22 L-2.5,-0.22 L-1.9,-0.38 L-1.35,-0.6 L-0.55,-0.76 L0.48,-0.74 L0.62,-0.32 L1.0,-0.27 L1.6,-0.2 L2.82,-0.06 Z M2.72,-0.96 H3.08 V0.96 H2.72 Z M-2.98,-0.54 H-2.46 V0.54 H-2.98 Z";
+const CAR_WHEELS = "M1.44,0.62 H2.16 V0.94 H1.44 Z M1.44,-0.94 H2.16 V-0.62 H1.44 Z M-2.18,0.56 H-1.46 V0.96 H-2.18 Z M-2.18,-0.96 H-1.46 V-0.56 H-2.18 Z";
+
 export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "focus" }: {
   pack: RacePack; t: number; cars: TrackCar[]; status?: string; height?: number | string; showLabels?: "all" | "focus" | "none";
 }) {
   const g = useTrackGeometry(pack.track);
-  const pad = 60;
+  const pad = 70;
   const vb = `${g.box.x - pad} ${g.box.y - pad} ${g.box.w + pad * 2} ${g.box.h + pad * 2}`;
   const [sx, sy] = g.at(0);
   const [sx2, sy2] = g.at(0.004);
   const ang = Math.atan2(sy2 - sy, sx2 - sx) + Math.PI / 2;
   const sc = status === "S" || status === "V";
+  const span = Math.max(g.box.w, g.box.h);
+  const icon = span / 92; // car silhouette scale: ~ a 30px car on a 500px map
+  const placed = cars.map((c) => {
+    const pr = progressAt(pack, c.ci, c.t);
+    if (pr.done && pr.lap < pack.laps && c.t > (pack.cars[c.ci].x[pr.lap - 1] ?? 0) + 20) return null;
+    const f = pr.done ? 0 : pr.frac;
+    const [x, y] = g.at(f);
+    const [x2, y2] = g.at(f + 0.002);
+    const trail: [number, number][] = [];
+    for (let k = 0; k <= 7; k++) trail.push(g.at(f - k * 0.0045));
+    return { c, x, y, a: (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI, trail, f };
+  }).filter(Boolean) as { c: TrackCar; x: number; y: number; a: number; trail: [number, number][]; f: number }[];
+  // draw focus + ghosts last so they sit on top
+  placed.sort((a, b) => Number(!!(a.c.focus || a.c.ghost)) - Number(!!(b.c.focus || b.c.ghost)));
   return (
-    <svg viewBox={vb} style={{ width: "100%", height, display: "block" }} role="img" aria-label={`${pack.circuit} track map`}>
+    <svg viewBox={vb} style={{ width: "100%", height, display: "block", overflow: "visible" }} role="img" aria-label={`${pack.circuit} track map`}>
       <defs>
-        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
-        <linearGradient id="trk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2a3346" /><stop offset="1" stopColor="#1a2030" /></linearGradient>
+        <filter id="tm-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={span / 70} /></filter>
       </defs>
-      <path d={g.d} fill="none" stroke="#000" strokeWidth={34} strokeLinejoin="round" opacity={0.6} />
-      <path d={g.d} fill="none" stroke="url(#trk)" strokeWidth={24} strokeLinejoin="round" />
-      <path d={g.d} fill="none" stroke={sc ? "var(--amber)" : "rgba(255,255,255,0.12)"} strokeWidth={sc ? 3 : 1.5} strokeLinejoin="round" strokeDasharray={sc ? "18 14" : undefined} opacity={sc ? 0.8 : 1} />
-      <line x1={sx + Math.cos(ang) * 20} y1={sy + Math.sin(ang) * 20} x2={sx - Math.cos(ang) * 20} y2={sy - Math.sin(ang) * 20} stroke="#fff" strokeWidth={5} />
-      {cars.map((c) => {
-        const pr = progressAt(pack, c.ci, c.t);
-        if (pr.done && pr.lap < pack.laps && c.t > (pack.cars[c.ci].x[pr.lap - 1] ?? 0) + 20) return null;
-        const [x, y] = g.at(pr.done ? 0 : pr.frac);
-        const r = c.focus || c.ghost ? 15 : 11;
-        const label = showLabels === "all" || (showLabels === "focus" && (c.focus || c.ghost));
-        const stroke = c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.focus ? "#fff" : "#000";
+      <path d={g.d} fill="none" stroke="rgba(150,165,190,.16)" strokeWidth={span / 22} strokeLinejoin="round" filter="url(#tm-glow)" />
+      <path d={g.d} fill="none" stroke="#2b2f37" strokeWidth={span / 42} strokeLinejoin="round" />
+      <path d={g.d} fill="none" stroke="#14161a" strokeWidth={span / 60} strokeLinejoin="round" />
+      <path d={g.d} fill="none" stroke={sc ? "var(--amber)" : "rgba(236,233,227,.07)"} strokeWidth={sc ? span / 260 : span / 400} strokeLinejoin="round" strokeDasharray={sc ? `${span / 60} ${span / 80}` : undefined} />
+      <line x1={sx + Math.cos(ang) * span / 50} y1={sy + Math.sin(ang) * span / 50} x2={sx - Math.cos(ang) * span / 50} y2={sy - Math.sin(ang) * span / 50} stroke="#ece9e3" strokeWidth={span / 220} />
+      {placed.map(({ c, trail }) => {
+        const col = c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.color;
+        const strong = c.focus || c.ghost;
+        return (
+          <g key={`t${c.key}`} style={{ mixBlendMode: "screen" }}>
+            {trail.slice(0, -1).map((p, k) => (
+              <line key={k} x1={p[0]} y1={p[1]} x2={trail[k + 1][0]} y2={trail[k + 1][1]} stroke={col} strokeLinecap="round"
+                strokeWidth={(icon * 1.3) * (1 - k / 9)} opacity={(strong ? 0.5 : 0.28) * (1 - k / 7) ** 1.6} />
+            ))}
+          </g>
+        );
+      })}
+      {placed.map(({ c, x, y, a }) => {
+        const strong = c.focus || c.ghost;
+        const s = icon * (strong ? 1.25 : 1);
+        const col = c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.color;
+        const label = showLabels === "all" || (showLabels === "focus" && strong);
+        const text = c.ghost ? (c.ghost === "you" ? "YOU" : "AI") : c.code;
+        const fs = span / 34;
         return (
           <g key={c.key} transform={`translate(${x},${y})`}>
-            {(c.focus || c.ghost) && <circle r={r + 10} fill={c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.color} opacity={0.22} filter="url(#glow)" />}
-            <circle r={r} fill={c.ghost ? "#06070a" : c.color} stroke={stroke} strokeWidth={c.ghost ? 5 : 3} strokeDasharray={c.ghost ? "6 4" : undefined} />
+            {strong && <circle r={s * 4.2} fill={col} opacity={0.18} filter="url(#tm-glow)" />}
+            <g transform={`rotate(${a}) scale(${s})`}>
+              <path d={CAR_BODY} fill={c.ghost ? "#0b0c0f" : col} stroke={c.ghost ? col : "rgba(0,0,0,.65)"} strokeWidth={c.ghost ? 0.32 : 0.22} strokeDasharray={c.ghost ? "0.6 0.4" : undefined} strokeLinejoin="round" />
+              {!c.ghost && <path d={CAR_WHEELS} fill="#08090b" />}
+            </g>
             {label && (
-              <g transform={`translate(${r + 8},${-r - 6})`}>
-                <rect x={0} y={-22} width={c.ghost ? 70 : 58} height={30} rx={3} fill="#06070a" stroke={stroke === "#000" ? c.color : stroke} strokeWidth={2} />
-                <text x={8} y={0} fontFamily="Saira Condensed" fontStyle="italic" fontWeight={800} fontSize={24} fill={c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : "#fff"}>{c.ghost ? (c.ghost === "you" ? "YOU" : "AI") : c.code}</text>
+              <g transform={`translate(${s * 4},${-s * 4})`}>
+                <rect x={0} y={-fs * 0.95} width={fs * (text.length * 0.78 + 1.1)} height={fs * 1.35} rx={fs * 0.22} fill="rgba(12,13,16,.9)" stroke="rgba(236,233,227,.12)" strokeWidth={fs * 0.05} />
+                <rect x={0} y={-fs * 0.95} width={fs * 0.2} height={fs * 1.35} fill={col} />
+                <text x={fs * 0.55} y={fs * 0.05} fontFamily="Archivo, sans-serif" fontWeight={750} fontSize={fs} style={{ fontStretch: "112%" } as any} fill={c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : "#fff"}>{text}</text>
               </g>
             )}
           </g>
@@ -151,31 +241,33 @@ export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "fo
 // ---------------------------------------------------------------- timing tower
 export function Tower({ rows, focus, onFocus, probs, showProb }: { rows: TowerRow[]; focus?: number; onFocus?: (ci: number) => void; probs?: Map<number, number>; showProb?: boolean }) {
   return (
-    <div className="tower">
-      <div className="tower-row" style={{ height: 26, color: "var(--dim)", fontSize: 10, letterSpacing: ".08em" }}>
-        <span style={{ textAlign: "right" }}>P</span><span /><span>DRV</span><span>{showProb ? "AI PIT %" : ""}</span><span style={{ textAlign: "right" }}>GAP</span><span /><span>TYRE</span><span style={{ textAlign: "right" }}>AGE·ST</span>
+    <div className="tower" role="table" aria-label="Timing tower">
+      <div className="tower-row hd" role="row">
+        <span style={{ textAlign: "right" }}>Pos</span><span /><span>Driver</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>{showProb ? <>Pit chance <Info title="Pit chance (learned model)">How likely the team is to <b>box at the end of this lap</b>, from a model trained on three seasons of real pit stops. The bar fills at 40%; most laps sit near zero.</Info></> : ""}</span>
+        <span style={{ textAlign: "right" }}>Gap</span><span>Tyre</span><span style={{ textAlign: "right" }}>Age</span>
       </div>
       {rows.map((r) => {
         const p = probs?.get(r.ci);
+        const ghostCol = r.ghost === "you" ? "var(--you)" : r.ghost === "ai" ? "var(--ai)" : undefined;
         return (
-          <div key={r.key} className={`tower-row${r.out ? " out" : ""}${!r.ghost && r.ci === focus ? " focus" : ""}${r.ghost ? ` ghost-${r.ghost}` : ""}`} onClick={() => !r.ghost && onFocus?.(r.ci)} style={{ cursor: onFocus && !r.ghost ? "pointer" : undefined }}>
+          <div key={r.key} role="row" className={`tower-row${r.out ? " out" : ""}${!r.ghost && r.ci === focus ? " focus" : ""}${r.ghost ? ` ghost-${r.ghost}` : ""}`} onClick={() => !r.ghost && onFocus?.(r.ci)} style={{ cursor: onFocus && !r.ghost ? "pointer" : undefined }}>
             <span className="pos">{r.ghost ? "" : r.out ? "—" : r.pos}</span>
-            <span className="bar" style={{ background: r.ghost === "you" ? "var(--you)" : r.ghost === "ai" ? "var(--ai)" : r.color }} />
-            <span className="code" style={{ color: r.ghost === "you" ? "var(--you)" : r.ghost === "ai" ? "var(--ai)" : undefined }}>{r.ghost ? (r.ghost === "you" ? "YOU" : "AI") : r.code}</span>
+            <span className="bar" style={{ background: ghostCol ?? r.color }} />
+            <span className="code" style={{ color: ghostCol }}>{r.ghost ? (r.ghost === "you" ? "YOU" : "AI") : r.code}</span>
             <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
               {r.inPit && <span className="badge-pit">PIT</span>}
-              {r.out && <span className="dim" style={{ fontSize: 11 }}>OUT</span>}
-              {r.ghost && <span className="dim" style={{ fontSize: 11, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.label}</span>}
-              {showProb && !r.ghost && !r.out && p != null && (
-                <span className="pitp" style={{ flex: 1, maxWidth: 90 }} title={`${Math.round(p * 100)}% chance the team boxes next lap (learned model)`}>
-                  <i style={{ width: `${Math.max(3, Math.min(1, p / 0.4) * 100)}%`, opacity: 0.4 + Math.min(1, p / 0.4) * 0.6, background: p >= 0.14 ? "var(--ai)" : "#3a7f88", boxShadow: p >= 0.14 ? undefined : "none" }} />
+              {r.out && <span className="dim" style={{ fontSize: 12 }}>Out</span>}
+              {r.ghost && <span className="dim" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.label}</span>}
+              {showProb && !r.ghost && !r.out && !r.inPit && p != null && (
+                <span className="pitp" style={{ flex: 1, maxWidth: 96 }} title={`${Math.round(p * 100)}% chance the team boxes this lap`}>
+                  <i style={{ width: `${Math.max(4, Math.min(1, p / 0.4) * 100)}%`, background: p >= 0.14 ? "var(--ai)" : "rgba(134,200,255,.35)" }} />
                 </span>
               )}
             </span>
-            <span className="gap">{r.out ? "" : r.lapsDone === 0 ? "" : r.pos === 1 && !r.ghost ? <span style={{ color: "var(--text)" }}>LEADER</span> : fmtGap(r.gap)}</span>
-            <span />
+            <span className="gap">{r.out ? "" : r.lapsDone === 0 ? "" : r.pos === 1 && !r.ghost ? <span style={{ color: "var(--text)" }}>Leader</span> : fmtGap(r.gap)}</span>
             <Tyre c={r.cmp} />
-            <span className="age">{r.age}·{r.stops}</span>
+            <span className="age" title={`${r.age} laps on these tyres · ${r.stops} stop(s)`}>{r.age}</span>
           </div>
         );
       })}
@@ -194,15 +286,15 @@ export function StintBar({ pack, ci, stops, color, label, height = 16, upTo }: {
   const N = pack.laps;
   return (
     <div style={{ display: "grid", gridTemplateColumns: label ? "64px 1fr" : "1fr", gap: 10, alignItems: "center" }}>
-      {label && <span className="display" style={{ fontWeight: 800, color, fontSize: 15 }}>{label}</span>}
-      <div style={{ position: "relative", height, background: "var(--panel-3)", borderRadius: 3, overflow: "hidden" }}>
+      {label && <span style={{ fontWeight: 600, color, fontSize: 13.5 }}>{label}</span>}
+      <div style={{ position: "relative", height, background: "rgba(255,255,255,.05)", borderRadius: 5, overflow: "hidden" }}>
         {segs.map((s, i) => (
           <div key={i} title={`${COMPOUND_NAME[s.c]} laps ${s.from}–${s.to}`} style={{
             position: "absolute", top: 0, bottom: 0, left: `${((s.from - 1) / N) * 100}%`, width: `${((s.to - s.from + 1) / N) * 100}%`,
-            background: COMPOUND_COLOR[s.c], opacity: upTo != null && s.from > upTo ? 0.18 : 0.9, borderRight: "2px solid #06070a",
+            background: COMPOUND_COLOR[s.c], opacity: upTo != null && s.from > upTo ? 0.15 : 0.85, borderRight: "2px solid var(--s1)",
           }} />
         ))}
-        {upTo != null && <div style={{ position: "absolute", top: -2, bottom: -2, left: `${(upTo / N) * 100}%`, width: 2, background: "#fff" }} />}
+        {upTo != null && <div style={{ position: "absolute", top: -2, bottom: -2, left: `${(upTo / N) * 100}%`, width: 2, background: "var(--text)" }} />}
       </div>
     </div>
   );
@@ -217,11 +309,11 @@ export function ProbStrip({ laps, probs, stops, aiStops, current, threshold }: {
     <svg viewBox="0 0 100 24" preserveAspectRatio="none" style={{ width: "100%", height: 46, display: "block" }}>
       <line x1={0} x2={100} y1={20 - h(threshold)} y2={20 - h(threshold)} stroke="var(--ai)" strokeWidth={0.15} strokeDasharray="0.6 0.6" opacity={0.7} />
       {probs.map((p, i) => p == null ? null : (
-        <rect key={i} x={i * w + w * 0.12} width={w * 0.76} y={20 - h(p)} height={Math.max(0.3, h(p))} fill={p >= threshold ? "var(--ai)" : "#2a5f66"} opacity={i + 1 <= current ? 1 : 0.25} />
+        <rect key={i} x={i * w + w * 0.12} width={w * 0.76} y={20 - h(p)} height={Math.max(0.3, h(p))} fill={p >= threshold ? "var(--ai)" : "rgba(134,200,255,.28)"} opacity={i + 1 <= current ? 1 : 0.25} />
       ))}
-      {stops.map((l) => <rect key={`s${l}`} x={(l - 1) * w} width={w} y={21} height={3} fill="#fff" />)}
+      {stops.map((l) => <rect key={`s${l}`} x={(l - 1) * w} width={w} y={21} height={3} fill="var(--real)" />)}
       {aiStops?.map((l) => <rect key={`a${l}`} x={(l - 1) * w} width={w} y={0} height={1.6} fill="var(--ai)" />)}
-      <rect x={(current / laps) * 100} width={0.25} y={0} height={24} fill="#fff" opacity={0.9} />
+      <rect x={(current / laps) * 100} width={0.25} y={0} height={24} fill="var(--text)" opacity={0.8} />
     </svg>
   );
 }
