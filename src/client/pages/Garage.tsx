@@ -45,7 +45,7 @@ export default function Garage() {
       <div className="g-head">
         <div>
           <h1 className="h1" style={{ fontSize: "clamp(52px, 7vw, 96px)" }}>Garage</h1>
-          <p className="lead" style={{ marginTop: 12, maxWidth: 620 }}>Every team on the grid since 2023, modelled in code: no 3D files, no downloads. Drag to walk round the car.</p>
+          <p className="lead" style={{ marginTop: 12, maxWidth: 620 }}>Every team on the grid since 2023, on one car modelled in Blender from a script and painted live in your browser. Drag to walk round it.</p>
         </div>
         <div className="seg" role="tablist" aria-label="Season">{years.map((v) => <button key={v} className={v === y ? "on" : ""} onClick={() => { setYear(v); setTeam(null); setDi(0); }}>{v}</button>)}</div>
       </div>
@@ -59,7 +59,7 @@ export default function Garage() {
       </div>
 
       <div className="g-stage">
-        {stageCars.length > 0 && <CarStage cars={stageCars} view={view} height="min(62vh, 560px)" boxes={pair} />}
+        {stageCars.length > 0 && <CarStage cars={stageCars} view={view} height="min(66vh, 620px)" boxes={pair} reflect />}
         {car && t && (
           <div className="g-card">
             <div className="g-num" style={{ color: car.color }}>{pair ? t.cars.slice(0, 2).map((c) => c.n).join(" · ") : car.n}</div>
@@ -93,16 +93,16 @@ export default function Garage() {
 
       <div className="g-notes">
         <div>
-          <div className="h3">Lofted, not modelled</div>
-          <p>The tub, sidepods and engine cover are skinned through superellipse cross-sections, smoothed with a Catmull-Rom pass. A bottom-taper term gives the sidepods their undercut.</p>
+          <div className="h3">Modelled from a script</div>
+          <p>A Python script drives Blender: the body is lofted through twenty designed cross-sections, the cockpit and sidepod inlets are cut in, and every wing is a real aerofoil swept along its span. The rear wing's tips roll down into the endplates.</p>
         </div>
         <div>
           <div className="h3">Painted by a shader</div>
-          <p>Liveries aren't textures. A few numbers per team (a two-tone split height, a front-to-back fade, a rising side flash, a nose tip) are turned into colour from each pixel's position on the car. The paint is clear-coated: {COMPOUND_NAME[tyre].toLowerCase()} stripes and all.</p>
+          <p>The model has no colours. A few numbers per team (a two-tone split, a fade, a rising side flash, a nose tip) become paint from each pixel's position on the car, under a clear coat. Tyres carry the {COMPOUND_NAME[tyre].toLowerCase()} compound on the sidewall.</p>
         </div>
         <div>
-          <div className="h3">Numbers are decals</div>
-          <p>Race numbers are drawn into a canvas in the site's typeface and projected onto the nose and engine cover, so they wrap the bodywork instead of floating on it.</p>
+          <div className="h3">Light baked in</div>
+          <p>Blender's path tracer bakes ambient occlusion into the vertices, so the undercut and cockpit stay dark without extra GPU work. The studio you see reflected in the paint is generated too: a softbox and strip lights, no photos.</p>
         </div>
       </div>
     </div>

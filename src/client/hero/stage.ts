@@ -14,6 +14,7 @@ export interface StageOptions {
   spin?: boolean;          // slow turntable when idle
   ink?: boolean;           // thin ink outlines, to match the illustrated pages
   boxes?: boolean;         // painted pit-box floor markings with names
+  reflect?: boolean;       // a glossy showroom floor (a mirrored car under a veil of the page colour)
 }
 export interface StageHandle { set(cars: StageCar[]): void; view(v: StageOptions["view"]): void; dispose(): void }
 
@@ -62,9 +63,9 @@ export async function createStage(o: StageOptions): Promise<StageHandle> {
 
   const scene = new THREE.Scene();
   scene.environment = await studioEnv(renderer);
-  scene.environmentIntensity = 0.6;
+  scene.environmentIntensity = 1.0;
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 0.7);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8274, 0.55);
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
@@ -77,6 +78,15 @@ export async function createStage(o: StageOptions): Promise<StageHandle> {
   catcher.material.userData.outlineParameters = { visible: false };
   catcher.rotation.x = -Math.PI / 2; catcher.receiveShadow = true;
   scene.add(catcher);
+  if (o.reflect) {
+    // the veil is the page colour, so the floor is invisible except for what it reflects
+    const bg = getComputedStyle(canvas.closest(".car-stage")?.parentElement ?? document.body).backgroundColor;
+    const solid = bg && !bg.includes("rgba(0, 0, 0, 0)") ? bg : getComputedStyle(document.body).backgroundColor;
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: new THREE.Color(solid), transparent: true, opacity: 0.84, depthWrite: false }));
+    veil.material.userData.outlineParameters = { visible: false };
+    veil.rotation.x = -Math.PI / 2; veil.position.y = -0.001; veil.renderOrder = -2;
+    scene.add(veil);
+  }
 
   const root = new THREE.Group();
   scene.add(root);
@@ -95,6 +105,12 @@ export async function createStage(o: StageOptions): Promise<StageHandle> {
       const g = new THREE.Group();
       const car = buildCar(c.spec);
       g.add(car);
+      if (o.reflect) {
+        const m = car.clone(true);
+        m.scale.y = -1;
+        m.traverse((x) => { x.castShadow = false; if (x.name === "contact") x.visible = false; });
+        g.add(m);
+      }
       g.position.z = -spread / 2 + i * gap;
       let box: THREE.Mesh | undefined;
       if (o.boxes && c.plate) {
@@ -191,7 +207,18 @@ export async function createStage(o: StageOptions): Promise<StageHandle> {
 
   set(o.cars);
   raf = requestAnimationFrame(frame);
-  if (import.meta.env.DEV) (window as any).__stage = { shot(y: number, p: number, d = 1) { tYaw = yaw = y; tPitch = pitch = p; const k = dist; dist *= d; draw(0); dist = k; }, scene };
+  if (import.meta.env.DEV) {
+    const shot = (y: number, p: number, d = 1) => { lastInput = performance.now() + 1e9; tYaw = yaw = y; tPitch = pitch = p; const k = dist; dist *= d; draw(0); dist = k; };
+    // look: blow the stage up to the whole viewport for close inspection (hidden panes don't animate)
+    const look = async (y: number, p: number, d = 1) => {
+      const st = canvas.parentElement as HTMLElement;
+      for (const [k, v] of Object.entries({ position: "fixed", left: "0", top: "0", height: "100vh", width: "100vw", "z-index": "9999", background: "#ECEAE4", opacity: "1", transition: "none" })) st.style.setProperty(k, v, "important");
+      document.documentElement.style.overflow = "hidden";
+      await new Promise((r) => setTimeout(r, 300));
+      shot(y, p, d);
+    };
+    (window as any).__stage = { shot, look, scene };
+  }
 
   return {
     set,

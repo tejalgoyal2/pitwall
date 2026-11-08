@@ -17,6 +17,8 @@
     "bindings": [{ "name": "ROOMS", "class_name": "RaceRoom" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RaceRoom"] }],
+  "routes": [{ "pattern": "pitwall.tgoyal.me", "custom_domain": true }],
+  "workers_dev": true,
   "observability": { "enabled": true },
   "upload_source_maps": true
 }
