@@ -3,6 +3,7 @@ import { getJSON, Link, loadEval, loadIndex, loadPack, useAsync } from "../lib";
 import { Info, TrackMap, TrackThumb, Tyre } from "../components";
 import { Hero, HERO } from "../hero/Hero";
 import { Box1Chart, BOX1_CSS, loadBox1 } from "../box1view";
+import { CarStage } from "../hero/CarStage";
 
 /** Kept for pages that still mark sections with .reveal (now a no-op: no scroll animations). */
 export function useReveal() {
@@ -118,6 +119,31 @@ export default function Home() {
         </section>
       )}
 
+      {/* ---------------------------------------------------------- friends */}
+      <section className="section duo" style={{ paddingTop: 0 }}>
+        <div className="wrap duo-in">
+          <div className="duo-copy">
+            <h2 className="h2">Bring a friend to the pit wall.</h2>
+            <p className="muted" style={{ fontSize: 17, lineHeight: 1.6, margin: "14px 0 0", maxWidth: 480 }}>
+              Open a room and send the link. Your friend sees who invited them, and you both get the same car in side-by-side pit boxes. One clock, live calls, a radio between you, and the AI racing too. The series score carries through every rematch.
+            </p>
+            <ul className="duo-list">
+              <li><b>Live rivals.</b> Your friend's strategy runs as its own car on the timing tower and the map.</li>
+              <li><b>Radio.</b> "Box, box!", "Undercut's on", "That's a mistake". One tap.</li>
+              <li><b>Head to head.</b> Scored on the server, with a running series tally.</li>
+            </ul>
+            <div style={{ display: "flex", gap: 22, marginTop: 26, alignItems: "center", flexWrap: "wrap" }}>
+              <Link to="/play#friends" className="btn you">Challenge a friend <span className="arr">→</span></Link>
+              <Link to="/garage" className="link">Walk round every car</Link>
+            </div>
+          </div>
+          <CarStage className="duo-stage" boxes height="clamp(280px, 38vw, 460px)" cars={[
+            { spec: { team: "McLaren", color: "#F47600", year: 2026, number: 4, tyre: "#FFD12E" }, plate: { title: "You", sub: "Host", color: "#e2560f" } },
+            { spec: { team: "McLaren", color: "#F47600", year: 2026, number: 4, tyre: "#FFD12E" }, plate: { title: "Your friend", sub: "Invited", color: "#0F8B6F" } },
+          ]} />
+        </div>
+      </section>
+
       {/* ---------------------------------------------------------- ways in */}
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="wrap">
@@ -231,6 +257,12 @@ const HOME_CSS = `
 .cl-name { font-family: var(--display); font-weight: 700; font-size: 20px; line-height: 1.15; }
 .cl-note { color: var(--muted); font-size: 14.5px; max-width: 58ch; }
 .cl-big { font-family: var(--display); font-weight: 700; font-size: 24px; }
+.duo-in { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 24px; align-items: center; border-top: 3px solid var(--text); padding-top: 28px; }
+.duo-list { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 15.5px; color: var(--muted); line-height: 1.5; }
+.duo-list li { padding-left: 16px; border-left: 3px solid var(--line-2); }
+.duo-list b { color: var(--text); }
+.duo-stage { cursor: grab; }
+@media (max-width: 900px) { .duo-in { grid-template-columns: 1fr; } }
 .ways { margin-top: 26px; border-top: 3px solid var(--text); }
 .way { display: grid; grid-template-columns: 220px minmax(0, 1fr) 230px 40px; gap: 28px; align-items: center; padding: 22px 4px; border-bottom: 1px solid var(--line-2); transition: background .15s; }
 .way:hover { background: var(--s1); }

@@ -16,7 +16,8 @@ import { OutlineEffect } from "three/examples/jsm/effects/OutlineEffect.js";
 import type { RacePack } from "../../shared/types";
 import { COMPOUND_COLOR } from "../../shared/types";
 import { progressAt } from "../../shared/state";
-import { buildCar, LIVERY } from "./car";
+import { buildCar, studioEnv } from "./car";
+export { carFonts } from "./car";
 
 export interface HeroHandle { dispose(): void; replay(): void; skip(): void }
 export interface HeroOptions {
@@ -209,11 +210,13 @@ export function createHero(o: HeroOptions): HeroHandle {
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const effect = new OutlineEffect(renderer, { defaultThickness: 0.0042, defaultColor: [0.07, 0.07, 0.08], defaultAlpha: 1, defaultKeepAlive: true });
+  renderer.toneMapping = THREE.NoToneMapping;
+  const effect = new OutlineEffect(renderer, { defaultThickness: 0.0026, defaultColor: [0.08, 0.075, 0.07], defaultAlpha: 0.9, defaultKeepAlive: true });
 
   const scene = new THREE.Scene();
+  studioEnv(renderer).then((t) => { scene.environment = t; scene.environmentIntensity = 0.6; });
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 30000);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 1.5);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 0.8);
   const key = new THREE.DirectionalLight(0xffffff, 2.2);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -238,11 +241,11 @@ export function createHero(o: HeroOptions): HeroHandle {
   const ciH = pack.cars.findIndex((c) => c.code === o.hunter), ciT = pack.cars.findIndex((c) => c.code === o.hunted);
   const mkHero = (ci: number) => {
     const c = pack.cars[ci];
-    const liv = { ...(LIVERY[c.team] ?? { body: c.color, accent: "#1e1e20", helmet: c.color, gloss: 0.6, tyre: "#fff" }) };
-    liv.tyre = COMPOUND_COLOR[(c.cmp[o.lap - 1] ?? "M") as keyof typeof COMPOUND_COLOR] ?? liv.tyre;
+    const tyre = COMPOUND_COLOR[(c.cmp[o.lap - 1] ?? "M") as keyof typeof COMPOUND_COLOR] ?? "#fff";
     const g = new THREE.Group();
-    const body = buildCar(liv);
+    const body = buildCar({ team: c.team, color: c.color, year: pack.year, number: c.n, tyre, tcam: c.code === "VER" || c.code === "LEC" ? "black" : "yellow" });
     body.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; } });
+    const blob = body.getObjectByName("contact"); if (blob) blob.visible = false;
     g.add(body);
     scene.add(g);
     return { g, body, ci };
@@ -438,7 +441,7 @@ export function createHero(o: HeroOptions): HeroHandle {
       h.g.position.set(P2.x, 0, P2.z);
       h.g.rotation.y = -Math.atan2(P2.hz, P2.hx);
       h.g.scale.setScalar(lerp(1, icon, mapW));
-      for (const wh of h.body.userData.wheels as THREE.Group[]) wh.rotation.z -= dt * rate * 60 / 0.375;
+      for (const wh of h.body.userData.wheels as THREE.Group[]) wh.rotation.z -= dt * rate * 60 / 0.36;
     });
 
     // ---- field on the map

@@ -6,6 +6,7 @@ import { mcp } from "./mcp";
 import { jevDecide, type JevEnv } from "./jev";
 import { loadPack, carIndex, runTool, TOOLS, box1Answer } from "./tools";
 export { RaceRoom } from "./room";
+import { roomCode } from "./room";
 
 export interface Env extends LlmEnv, JevEnv {
   AI: Ai; DB: D1Database; ASSETS: Fetcher; ROOMS: DurableObjectNamespace;
@@ -32,10 +33,7 @@ async function sha(s: string) {
   return [...new Uint8Array(d)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function code() {
-  const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  return Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => a[b % a.length]).join("");
-}
+const code = roomCode;
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

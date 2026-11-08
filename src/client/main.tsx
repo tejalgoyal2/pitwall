@@ -10,6 +10,7 @@ const Watch = lazy(() => import("./pages/Watch"));
 const Play = lazy(() => import("./pages/Play"));
 const Lab = lazy(() => import("./pages/Lab"));
 const Story = lazy(() => import("./pages/Story"));
+const Garage = lazy(() => import("./pages/Garage"));
 
 function App() {
   const loc = useLocation();
@@ -21,6 +22,7 @@ function App() {
   else if (path.startsWith("/watch/")) { page = <Watch id={Number(path.split("/")[2])} />; full = true; }
   else if (path.startsWith("/play")) { page = <Play path={path} />; full = path !== "/play"; }
   else if (path === "/lab") page = <Lab />;
+  else if (path === "/garage") page = <Garage />;
   else if (path === "/how" || path === "/story") page = <Story />;
   else page = <div className="wrap" style={{ padding: "80px 24px" }}><h1 className="h2">Off track</h1><p className="muted">That page doesn't exist.</p></div>;
   return (

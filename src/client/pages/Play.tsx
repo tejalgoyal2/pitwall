@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Compound, RacePack } from "../../shared/types";
 import { COMPOUND_COLOR, COMPOUND_NAME, DRY } from "../../shared/types";
 import { leaderLapAt, statusAt } from "../../shared/state";
@@ -11,6 +11,7 @@ import {
 } from "../lib";
 import { CompoundPicker, Info, Loading, StintBar, Tower, TrackMap, TrackThumb, Tyre } from "../components";
 import { Scrubber } from "./Watch";
+import { CarStage } from "../hero/CarStage";
 
 const PACE = [
   { ms: 2200, label: "Quick", note: "about 2 minutes" },
@@ -19,7 +20,7 @@ const PACE = [
 ];
 
 export default function Play({ path }: { path: string }) {
-  if (path.startsWith("/play/room/")) return <RoomPage code={path.split("/")[3]} />;
+  if (path.startsWith("/play/room/")) { const c = path.split("/")[3]; return <RoomPage key={c} code={c} />; }
   if (path === "/play/solo") return <SoloPage />;
   return <Setup />;
 }
@@ -36,6 +37,7 @@ function Setup() {
   const [driver, setDriver] = useState<string | null>(qs.get("driver"));
   const [pace, setPace] = useState(PACE[1].ms);
   const [join, setJoin] = useState("");
+  const [me, setMe] = useState(savedName);
   const [busy, setBusy] = useState(false);
   const cars = useMemo(() => (pack.data ? pack.data.cars.filter((c) => c.result.pos && !c.result.dnf).sort((a, b) => (a.result.pos ?? 99) - (b.result.pos ?? 99)) : []), [pack.data]);
   const pick = driver && cars.some((c) => c.code === driver) ? driver : cars[Math.min(5, cars.length - 1)]?.code;
@@ -48,10 +50,12 @@ function Setup() {
     if (!rid || !pick) return;
     setBusy(true);
     try {
+      saveName(me.trim());
       const r = await fetch("/api/room", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ race: rid, driver: pick, msPerLap: pace }) }).then((r) => r.json());
-      if (r.code) navigate(`/play/room/${r.code}`);
+      if (r.code) navigate(`/play/room/${r.code}${me.trim() ? "?host=1" : ""}`);
     } finally { setBusy(false); }
   };
+  useEffect(() => { if (location.hash === "#friends" && pack.data) setTimeout(() => { const el = document.getElementById("friends"); el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.querySelector("input")?.focus({ preventScroll: true }); }, 200); }, [!!pack.data]);
   const realStops = pack.data && pc ? realStrategy(pack.data, pack.data.cars.indexOf(pc)).stops : [];
 
   return (
@@ -109,6 +113,7 @@ function Setup() {
           {entry && pc && pack.data ? (
             <>
               <div className="display" style={{ fontSize: 24, marginTop: 8, lineHeight: 1.15 }}>{entry.year} {entry.name.replace(" Grand Prix", " GP")}</div>
+              <div className="brief-car"><CarStage cars={[{ spec: { team: pc.team, color: pc.color, year: entry.year, number: pc.n, tyre: COMPOUND_COLOR[(pc.cmp.find(Boolean) ?? "M") as Compound] } }]} height={170} /></div>
               <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14 }}>
                 <span style={{ width: 4, height: 36, borderRadius: 2, background: pc.color }} />
                 <div><div style={{ fontWeight: 600, fontSize: 16 }}>{pc.name}</div><div className="dim" style={{ fontSize: 13 }}>{pc.team}</div></div>
@@ -125,7 +130,11 @@ function Setup() {
               </div>
               <div style={{ display: "grid", gap: 10, marginTop: 22 }}>
                 <button className="btn you" disabled={!pick || !rid} onClick={() => navigate(`/play/solo?race=${rid}&driver=${pick}&pace=${pace}`)}>Race against the AI <span className="arr">→</span></button>
-                <button className="btn ghost" disabled={!pick || !rid || busy} onClick={createRoom}>{busy ? "Creating room…" : "Create a room for friends"}</button>
+                <div className="friends" id="friends">
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Play with friends</div>
+                  <input className="field" placeholder="Your name (your friends will see it)" value={me} maxLength={16} onChange={(e) => setMe(e.target.value)} aria-label="Your name" style={{ width: "100%", height: 42, marginBottom: 8 }} />
+                  <button className="btn ghost" style={{ width: "100%" }} disabled={!pick || !rid || busy || !me.trim()} onClick={createRoom}>{busy ? "Opening a room…" : "Create a room and invite"}</button>
+                </div>
                 <form onSubmit={(e) => { e.preventDefault(); if (join.length === 5) navigate(`/play/room/${join}`); }} style={{ display: "flex", gap: 8 }}>
                   <input className="field" placeholder="Room code" value={join} maxLength={5} onChange={(e) => setJoin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} style={{ flex: 1, fontFamily: "var(--mono)", letterSpacing: ".18em", height: 42 }} aria-label="Room code" />
                   <button className="btn ghost sm" style={{ height: 42 }} disabled={join.length !== 5}>Join</button>
@@ -167,25 +176,37 @@ function SoloPage() {
 }
 
 // ============================================================ room
-interface RoomPlayer { pid: string; name: string; color: string; host: boolean; stops: Strategy["stops"]; online: boolean }
-interface RoomState { code: string; race: number; driver: string; msPerLap: number; laps: number; status: "lobby" | "running" | "done"; startAt: number | null; players: RoomPlayer[]; results?: { pid: string; name: string; delta: number; finish: number; legal: boolean; note: string | null }[] }
+interface RoomPlayer { pid: string; name: string; color: string; host: boolean; stops: Strategy["stops"]; online: boolean; joinedAt?: number }
+interface RoomState {
+  code: string; race: number; driver: string; msPerLap: number; laps: number; status: "lobby" | "running" | "done"; startAt: number | null; players: RoomPlayer[];
+  results?: { pid: string; name: string; delta: number; finish: number; legal: boolean; note: string | null }[];
+  series?: Record<string, number>; round?: number; next?: string;
+}
+export interface FeedItem { id: number; pid: string; name: string; color: string; text: string; kind: "say" | "stop" | "join"; lap?: number }
+/** Same list as the server (src/worker/room.ts): only the index goes over the wire. */
+const RADIO = ["Box, box!", "Stay out", "Good call", "That's a mistake", "Undercut's on", "Push now", "Copy", "Tyres are gone"];
 
 function pidStore() {
   try { let v = localStorage.getItem("pw-pid"); if (!v) { v = crypto.randomUUID(); localStorage.setItem("pw-pid", v); } return v; } catch { return crypto.randomUUID(); }
 }
+const savedName = () => { try { return localStorage.getItem("pw-name") ?? ""; } catch { return ""; } };
+const saveName = (n: string) => { try { localStorage.setItem("pw-name", n); } catch { /* private mode */ } };
 
 function RoomPage({ code }: { code: string }) {
   const [state, setState] = useState<RoomState | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [name, setName] = useState(() => { try { return localStorage.getItem("pw-name") ?? ""; } catch { return ""; } });
-  const [joined, setJoined] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const ws = useRef<WebSocket | null>(null);
+  const [name, setName] = useState(savedName);
   const pid = useMemo(pidStore, []);
+  const autoJoin = new URLSearchParams(location.search).has("host");
+  const [joined, setJoined] = useState(autoJoin && !!savedName());
+  const [offset, setOffset] = useState(0);
+  const ws = useRef<WebSocket | null>(null);
   const pack = useAsync(() => (state ? loadPack(state.race) : Promise.resolve(null)), [state?.race]);
   const model = useAsync(loadModel, []);
   const [toast, setToast] = useState<string | null>(null);
+  const [feed, setFeed] = useState<FeedItem[]>([]);
+  const flash = (t: string, ms = 3000) => { setToast(t); setTimeout(() => setToast((x) => (x === t ? null : x)), ms); };
+  const pushFeed = (f: Omit<FeedItem, "id">) => setFeed((x) => [...x.slice(-40), { ...f, id: Date.now() + Math.random() }]);
 
   useEffect(() => {
     if (!joined) return;
@@ -193,94 +214,213 @@ function RoomPage({ code }: { code: string }) {
     const connect = () => {
       const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/room/${code}`);
       ws.current = s;
-      s.onopen = () => { s.send(JSON.stringify({ t: "hello", pid, name: name || "Player" })); s.send(JSON.stringify({ t: "ping", c: Date.now() })); };
+      s.onopen = () => { setErr(null); s.send(JSON.stringify({ t: "hello", pid, name: name || "Player" })); s.send(JSON.stringify({ t: "ping", c: Date.now() })); };
       s.onmessage = (e) => {
         const m = JSON.parse(e.data);
         if (m.t === "room") setState(m.state);
         if (m.t === "pong") { const rtt = Date.now() - m.c; setOffset(m.now - (m.c + rtt / 2)); }
+        if (m.t === "joined" && m.pid !== pid) { flash(`${m.name} joined the pit wall`); pushFeed({ pid: m.pid, name: m.name, color: "var(--dim)", text: "joined the room", kind: "join" }); }
         if (m.t === "stop") {
           setState((st) => st && { ...st, players: st.players.map((p) => (p.pid === m.pid ? { ...p, stops: [...p.stops.filter((x) => x.lap !== m.lap), { lap: m.lap, cmp: m.cmp }] } : p)) });
-          if (m.pid !== pid) { setToast(`${m.name} boxed for ${COMPOUND_NAME[m.cmp as Compound]}s on lap ${m.lap}`); setTimeout(() => setToast(null), 3000); }
+          pushFeed({ pid: m.pid, name: m.name, color: "", text: `boxes end of lap ${m.lap} for ${COMPOUND_NAME[m.cmp as Compound]}s`, kind: "stop", lap: m.lap });
+          if (m.pid !== pid) flash(`${m.name} boxed for ${COMPOUND_NAME[m.cmp as Compound]}s on lap ${m.lap}`);
         }
-        if (m.t === "error") { setToast(m.msg); setTimeout(() => setToast(null), 2500); }
+        if (m.t === "say") pushFeed({ pid: m.pid, name: m.name, color: m.color, text: RADIO[m.k] ?? "", kind: "say" });
+        if (m.t === "rematch") navigate(`/play/room/${m.code}`);
+        if (m.t === "error") flash(m.msg, 2500);
       };
       s.onclose = () => { if (alive) retry = setTimeout(connect, 1500); };
       s.onerror = () => setErr("Connection problem, retrying…");
     };
     connect();
     return () => { alive = false; clearTimeout(retry); ws.current?.close(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [joined, code, pid]);
 
-  useEffect(() => { fetch(`/api/room/${code}/state`).then((r) => r.json()).then((s) => (s ? setState(s) : setErr("No such room"))).catch(() => setErr("No such room")); }, [code]);
+  useEffect(() => {
+    fetch(`/api/room/${code}/state`).then((r) => r.json()).then((s: RoomState | null) => {
+      if (!s) { setErr("No such room"); return; }
+      setState(s);
+      // coming back (or arriving from a rematch): you're already on the list, so walk straight in
+      if (savedName() && s.players.some((p) => p.pid === pid)) setJoined(true);
+    }).catch(() => setErr("No such room"));
+  }, [code, pid]);
 
-  if (err && !state) return <div className="wrap" style={{ padding: 60 }}><h1 className="h2">{err}</h1><Link to="/play" className="btn ghost sm">Back</Link></div>;
+  if (err && !state) return <div className="wrap" style={{ padding: 60 }}><h1 className="h2">{err}</h1><p className="muted">Room codes last as long as the room does. Ask your friend for a fresh link, or start your own.</p><Link to="/play" className="btn ghost sm">Back to Play</Link></div>;
   if (!state || !pack.data || model.data === undefined) return <Loading label="Joining room" />;
   const me = state.players.find((p) => p.pid === pid);
   const ci = Math.max(0, pack.data.cars.findIndex((c) => c.code === state.driver));
-  const car = pack.data.cars[ci];
+  const send = (m: unknown) => ws.current?.send(JSON.stringify(m));
 
-  if (!joined || state.status === "lobby") {
-    const link = `${location.origin}/play/room/${code}`;
+  if (!joined || state.status === "lobby" || !me) {
     return (
-      <div className="wrap" style={{ paddingTop: 44, maxWidth: 860, paddingBottom: 40 }}>
-        <div className="eyebrow you">Multiplayer room</div>
-        <h1 className="h1" style={{ fontSize: "clamp(64px, 12vw, 120px)", letterSpacing: ".04em", marginTop: 10 }}>{code}</h1>
-        <p className="lead" style={{ marginTop: 14 }}>{pack.data.year} {pack.data.name}. Everyone runs the pit wall for <b style={{ color: car.color }}>{car.name}</b>, on the same clock. Everyone's calls are broadcast live, and the AI plays too.</p>
-        <div className="panel" style={{ marginTop: 24 }}>
-          <div className="panel-b" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <span className="dim" style={{ fontSize: 13.5 }}>Invite link</span>
-            <code className="inline" style={{ fontSize: 13.5 }}>{link}</code>
-            <button className="btn ghost sm" style={{ marginLeft: "auto" }} onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? "Copied" : "Copy invite"}</button>
-          </div>
-        </div>
-        {!joined ? (
-          <form className="panel" style={{ marginTop: 16 }} onSubmit={(e) => { e.preventDefault(); try { localStorage.setItem("pw-name", name); } catch { /* */ } setJoined(true); }}>
-            <div className="panel-b" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <input className="field" placeholder="Your name" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} style={{ flex: 1, minWidth: 180 }} aria-label="Your name" />
-              <button className="btn you">Join room</button>
-            </div>
-          </form>
-        ) : (
-          <div className="panel" style={{ marginTop: 16 }}>
-            <div className="panel-h">Strategists <span className="sub">· {state.players.length} of 8</span></div>
-            <div className="panel-b" style={{ display: "grid", gap: 10 }}>
-              {state.players.map((p) => (
-                <div key={p.pid} style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 5, background: p.color, opacity: p.online ? 1 : 0.3 }} />
-                  <span style={{ fontWeight: 600, fontSize: 16 }}>{p.name}</span>
-                  {p.host && <span className="tag">Host</span>}
-                  {p.pid === pid && <span className="tag you">You</span>}
-                </div>
-              ))}
-              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                <span style={{ width: 10, height: 10, borderRadius: 5, background: "var(--ai)" }} />
-                <span className="ai" style={{ fontWeight: 600, fontSize: 16 }}>AI strategist</span>
-                <span className="tag ai">Always plays</span>
-              </div>
-              {me?.host ? <button className="btn you" style={{ marginTop: 12, justifySelf: "start" }} onClick={() => ws.current?.send(JSON.stringify({ t: "start" }))}>Start the race</button>
-                : <div className="dim" style={{ marginTop: 10, fontSize: 14 }}>Waiting for the host to start…</div>}
-            </div>
-          </div>
-        )}
-      </div>
+      <>
+        {toast && <div className="toast fade-in">{toast}</div>}
+        <Lobby state={state} pack={pack.data} ci={ci} pid={pid} name={name} setName={setName} joined={joined && !!me}
+          onJoin={() => { saveName(name.trim()); setJoined(true); }} onStart={() => send({ t: "start" })} />
+      </>
     );
   }
 
+  const roomCtx: RoomCtx = { feed, onSay: (k) => send({ t: "say", k }), series: state.series ?? {}, round: state.round ?? 1, host: me.host, players: state.players, onRematch: (race, driver) => send({ t: "rematch", race, driver }), next: state.next };
+  // a finished room opens straight onto the result (the race is over; no point replaying it)
+  if (state.status === "done" && state.startAt && Date.now() > state.startAt + state.laps * state.msPerLap + 3000) {
+    return (
+      <>
+        {toast && <div className="toast fade-in">{toast}</div>}
+        <Results pack={pack.data} ci={ci} stops={me.stops} aiStops={aiRace(pack.data, model.data, ci)} mode="multi" others={state.players.filter((p) => p.pid !== pid)} serverResults={state.results} myPid={pid} room={roomCtx} />
+      </>
+    );
+  }
   return (
     <>
       {toast && <div className="toast fade-in">{toast}</div>}
       <Game pack={pack.data} model={model.data} ci={ci} msPerLap={state.msPerLap} startAt={state.startAt ? state.startAt - offset : null}
-        stops={me?.stops ?? []} onBox={(s) => ws.current?.send(JSON.stringify({ t: "box", cmp: s.cmp }))} mode="multi"
-        others={state.players.filter((p) => p.pid !== pid)} serverResults={state.status === "done" ? state.results : undefined} myPid={pid} />
+        stops={me.stops} onBox={(s) => send({ t: "box", cmp: s.cmp })} mode="multi"
+        others={state.players.filter((p) => p.pid !== pid)} serverResults={state.status === "done" ? state.results : undefined} myPid={pid}
+        room={roomCtx} />
     </>
   );
 }
+
+/** The AI's whole race, computed causally lap by lap (same rule as the live game). */
+function aiRace(pack: RacePack, model: GbmModel | null, ci: number): Strategy["stops"] {
+  const s: Strategy = { stops: [] };
+  for (let L = 1; L <= pack.laps - 2; L++) {
+    const c = aiCall(pack, model, L, ci, virtualAt(pack, ci, s, L));
+    const last = s.stops[s.stops.length - 1]?.lap ?? 0;
+    if (c?.box && L + 1 - last >= 4) s.stops.push({ lap: L + 1, cmp: c.engine.compound });
+  }
+  return s.stops;
+}
+
+function rivalryLine(series: Record<string, number>, players: RoomPlayer[], pid: string) {
+  const rows = players.map((p) => ({ p, w: series[p.pid] ?? 0 })).sort((a, b) => Number(b.p.pid === pid) - Number(a.p.pid === pid));
+  if (!rows.some((r) => r.w > 0)) return null;
+  return rows;
+}
+
+function Lobby({ state, pack, ci, pid, name, setName, joined, onJoin, onStart }: {
+  state: RoomState; pack: RacePack; ci: number; pid: string; name: string; setName: (s: string) => void; joined: boolean; onJoin: () => void; onStart: () => void;
+}) {
+  const car = pack.cars[ci];
+  const me = state.players.find((p) => p.pid === pid);
+  const host = state.players.find((p) => p.host);
+  const invited = !!host && host.pid !== pid;
+  const link = `${location.origin}/play/room/${state.code}`;
+  const [copied, setCopied] = useState(false);
+  const typed = useDeferredValue(name.trim());
+  const spec = { team: car.team, color: car.color, year: pack.year, number: car.n, tyre: COMPOUND_COLOR[(car.cmp.find(Boolean) ?? "M") as Compound] };
+  // everyone in the room gets the same car in their own painted pit box; you're always first
+  const crew = [...state.players].sort((a, b) => Number(b.pid === pid) - Number(a.pid === pid) || Number(b.host) - Number(a.host));
+  const bays = [
+    ...crew.slice(0, 4).map((p) => ({ spec, plate: { title: p.pid === pid ? (p.name || "You") : p.name, sub: p.pid === pid ? (p.host ? "You · host" : "You") : p.host ? "Invited you" : p.online ? "Ready" : "Away", color: p.pid === pid ? "#e2560f" : p.color } })),
+    ...(!me ? [{ spec, plate: { title: typed || "You?", sub: "Your box", color: "#e2560f" } }] : []),
+  ];
+  const share = async () => {
+    const text = `${me?.name || "I"} challenged you to beat the pit wall: ${pack.year} ${pack.name}, ${car.name}'s car.`;
+    if (navigator.share) { try { await navigator.share({ title: "Pit Wall", text, url: link }); return; } catch { /* cancelled */ } }
+    navigator.clipboard?.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000);
+  };
+  const riv = rivalryLine(state.series ?? {}, state.players, pid);
+
+  return (
+    <div className="wrap lobby" style={{ paddingTop: 36, paddingBottom: 48 }}>
+      <style>{LOBBY_CSS}</style>
+      <div className="lb-top">
+        <span className="lb-code" title="Room code">{state.code}</span>
+        <span className="dim">{(state.round ?? 1) > 1 ? `Rematch · race ${state.round}` : "Private room"} · {pack.year} {pack.name.replace(" Grand Prix", " GP")} · {pack.laps} laps</span>
+      </div>
+      <h1 className="h1 lb-h">
+        {(state.round ?? 1) > 1
+          ? (invited ? <><span style={{ color: host!.color }}>{host!.name}</span> wants a rematch.</> : <>Rematch is on.</>)
+          : invited ? <><span style={{ color: host!.color }}>{host!.name}</span> invited you.</> : state.players.length > 1 ? <>Your friends are here.</> : <>Your room is ready.</>}
+      </h1>
+      <p className="lead" style={{ marginTop: 12, maxWidth: 700 }}>
+        {invited ? "You both" : "Everyone"} run the pit wall for <b style={{ color: car.color }}>{car.name}</b>'s {car.team}, on one shared clock. Every call is broadcast live. The AI strategist plays too. Best finish wins the round.
+      </p>
+
+      <div className="lb-garage">
+        <CarStage cars={bays} boxes height="clamp(260px, 42vh, 440px)" view="three-quarter" />
+        {riv && (
+          <div className="lb-series" aria-label="Head-to-head series">
+            <span className="dim">Series</span>
+            {riv.map((r, i) => <span key={r.p.pid}>{i > 0 && <i>–</i>}<b style={{ color: r.p.pid === pid ? "var(--you)" : r.p.color }}>{r.w}</b> {r.p.pid === pid ? "You" : r.p.name}</span>)}
+          </div>
+        )}
+      </div>
+
+      <div className="lb-grid">
+        <div className="panel">
+          <div className="panel-h">On the pit wall <span className="sub">· {state.players.length} of 8</span></div>
+          <div className="panel-b lb-crew">
+            {crew.map((p) => (
+              <div key={p.pid} className="lb-row">
+                <span className="lb-dot" style={{ background: p.pid === pid ? "var(--you)" : p.color, opacity: p.online || p.pid === pid ? 1 : 0.3 }} />
+                <span className="lb-name">{p.name}</span>
+                {p.host && <span className="tag">{p.pid === pid ? "Host" : "Invited you"}</span>}
+                {p.pid === pid && <span className="tag you">You</span>}
+                {!p.online && p.pid !== pid && <span className="dim" style={{ fontSize: 13 }}>away</span>}
+              </div>
+            ))}
+            <div className="lb-row"><span className="lb-dot" style={{ background: "var(--ai)" }} /><span className="lb-name ai">AI strategist</span><span className="tag ai">Always plays</span></div>
+            {!joined ? (
+              <form className="lb-join" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onJoin(); }}>
+                <input className="field" placeholder="Your name" value={name} maxLength={16} autoFocus onChange={(e) => setName(e.target.value)} aria-label="Your name" />
+                <button className="btn you" disabled={!name.trim()}>{invited ? `Join ${host!.name}` : "Join room"} <span className="arr">→</span></button>
+              </form>
+            ) : me?.host ? (
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+                <button className="btn you" onClick={onStart}>Start the race <span className="arr">→</span></button>
+                <span className="dim" style={{ fontSize: 14 }}>{state.players.length < 2 ? "Waiting for a friend? You can also start alone." : "Everyone's lights go out together."}</span>
+              </div>
+            ) : <div className="lb-wait"><span className="pulse" />Waiting for {host?.name ?? "the host"} to start the race…</div>}
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="panel-h">Invite a friend</div>
+          <div className="panel-b" style={{ display: "grid", gap: 12 }}>
+            <div className="lb-link"><code>{link.replace(/^https?:\/\//, "")}</code></div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn ghost sm" onClick={share}>{copied ? "Link copied" : "Share invite"}</button>
+              <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(state.code); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>Copy code</button>
+            </div>
+            <div className="dim" style={{ fontSize: 13.5, lineHeight: 1.5 }}>They'll see your name and your car in the garage, and can join from the link or by typing <b>{state.code}</b> on the Play page.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const LOBBY_CSS = `
+.lb-top { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.lb-code { font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: .18em; padding: 4px 10px; background: var(--board); color: var(--flag); border-radius: 2px; }
+.lb-h { font-size: clamp(44px, 6.6vw, 92px); margin-top: 16px; }
+.lb-garage { position: relative; margin-top: 10px; border-bottom: 1px solid var(--line-2); }
+.lb-series { position: absolute; right: 0; top: 10px; display: flex; gap: 10px; align-items: baseline; font-size: 15px; background: var(--s1); border: 1px solid var(--line-2); padding: 8px 12px; }
+.lb-series b { font-family: var(--display); font-size: 26px; line-height: 1; }
+.lb-series i { font-style: normal; color: var(--dim); margin: 0 6px; }
+.lb-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; margin-top: 22px; align-items: start; }
+.lb-crew { display: grid; gap: 10px; }
+.lb-row { display: flex; gap: 10px; align-items: center; min-height: 28px; }
+.lb-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.lb-name { font-weight: 650; font-size: 17px; }
+.lb-join { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.lb-join .field { flex: 1; min-width: 180px; height: 46px; font-size: 16px; }
+.lb-wait { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 15px; margin-top: 8px; }
+.pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--green); animation: pw-pulse 1.4s ease-in-out infinite; }
+@keyframes pw-pulse { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
+.lb-link code { display: block; font-size: 15px; padding: 10px 12px; background: var(--s2); border-radius: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 860px) { .lb-grid { grid-template-columns: 1fr; } .lb-series { position: static; margin: 8px 0 12px; } }
+`;
 
 // ============================================================ the game
 function Game(props: {
   pack: RacePack; model: GbmModel | null; ci: number; msPerLap: number; startAt: number | null; onStart?: () => void;
   stops: Strategy["stops"]; onBox: (s: { lap: number; cmp: Compound }) => void; onUndo?: () => void; onRestart?: () => void;
-  mode: "solo" | "multi"; others?: RoomPlayer[]; serverResults?: RoomState["results"]; myPid?: string;
+  mode: "solo" | "multi"; others?: RoomPlayer[]; serverResults?: RoomState["results"]; myPid?: string; room?: RoomCtx;
 }) {
   const { pack, model, ci, msPerLap, startAt, stops } = props;
   const car = pack.cars[ci];
@@ -369,19 +509,21 @@ function Game(props: {
 
   const myVirt = virtualAt(pack, ci, { stops }, Math.max(1, done));
   const aiVirt = virtualAt(pack, ci, ai, Math.max(1, done));
-  const others = props.others ?? [];
   const ghosts = [
     { key: "you", ghost: "you" as const, label: "your strategy", virt: myVirt },
     { key: "ai", ghost: "ai" as const, label: "AI strategy", virt: aiVirt },
   ];
-  const rows = towerAt(pack, t, ghosts);
+  const others = props.others ?? [];
+  const friendVirt = others.map((o) => ({ o, virt: virtualAt(pack, ci, o, Math.max(1, done)) }));
+  const rows = towerAt(pack, t, [...ghosts, ...friendVirt.map(({ o, virt }) => ({ key: `f${o.pid}`, ghost: "friend" as const, label: o.name, virt, color: o.color, text: tag3(o.name) }))]);
   const youRow = rows.find((r) => r.ghost === "you"), aiRow = rows.find((r) => r.ghost === "ai");
   const trackCars = [
     ...pack.cars.map((c, i) => ({ key: `c${i}`, ci: i, color: c.color, code: c.code, t, focus: false })),
     { key: "you", ci, color: "var(--you)", code: "YOU", ghost: "you" as const, t: t - myVirt.delta },
     { key: "ai", ci, color: "var(--ai)", code: "AI", ghost: "ai" as const, t: t - aiVirt.delta },
+    ...friendVirt.map(({ o, virt }) => ({ key: `f${o.pid}`, ci, color: o.color, code: tag3(o.name), ghost: "friend" as const, gtext: tag3(o.name), t: t - virt.delta })),
   ];
-  const otherDeltas = others.map((o) => ({ ...o, delta: virtualAt(pack, ci, o, Math.max(1, done)).delta })).sort((a, b) => a.delta - b.delta);
+  const otherDeltas = friendVirt.map(({ o, virt }) => ({ ...o, delta: virt.delta, pos: rows.find((r) => r.key === `f${o.pid}`)?.pos }));
 
   // tyre wear from the live tyre model: seconds per lap lost vs a new set
   const tm = useMemo(() => liveTyreModel(pack, Math.max(1, Math.min(done, pack.laps - 1))), [pack, done]);
@@ -401,13 +543,14 @@ function Game(props: {
 
       <div className="pw-top">
         <div style={{ minWidth: 0 }}>
-          <div className="dim" style={{ fontSize: 13 }}>{props.mode === "multi" ? "Multiplayer" : "Solo vs the AI"} · {pack.year} {pack.name.replace(" Grand Prix", " GP")}</div>
+          <div className="dim" style={{ fontSize: 13 }}>{props.mode === "multi" ? `Room with ${others.map((o) => o.name).join(", ") || "the AI"}` : "Solo vs the AI"} · {pack.year} {pack.name.replace(" Grand Prix", " GP")}</div>
           <div className="display" style={{ fontSize: 24, lineHeight: 1.15 }}>You're on the pit wall for <span style={{ color: car.color }}>{car.code}</span></div>
         </div>
         <div className="pw-lap"><span className="dim" style={{ fontSize: 13 }}>Lap</span><span className="num" style={{ fontSize: 40, lineHeight: 0.9 }}>{lap}</span><span className="muted">/ {pack.laps}</span></div>
         <span className={`tag ${st === "G" ? "green" : st === "R" ? "red" : "amber"}`}><span className="dot" />{st === "G" ? "Green flag" : st === "S" ? "Safety car · cheap stops" : st === "V" ? "Virtual SC · cheap stops" : "Red flag · free tyres"}</span>
         <div className="score">
           <ScoreBox who="You" color="var(--you)" pos={youRow?.pos} delta={myVirt.delta} />
+          {otherDeltas.slice(0, 2).map((o) => <ScoreBox key={o.pid} who={o.name} color={o.color} pos={o.pos} delta={o.delta} />)}
           <ScoreBox who="AI" color="var(--ai)" pos={aiRow?.pos} delta={aiVirt.delta} />
           <Info title="How the live score works">Estimated position if your strategy had been run instead of the real one, from a tyre model of this race. The time is your car's gap to the real {car.code}: <b>negative is faster</b>. It ignores traffic.</Info>
         </div>
@@ -491,23 +634,52 @@ function Game(props: {
               <div className="dim" style={{ fontSize: 12.5 }}>Real stops are revealed as they happen.</div>
             </div>
           </div>
-          {props.mode === "multi" && (
-            <div className="panel">
-              <div className="panel-h">Room standings</div>
-              <div className="panel-b" style={{ display: "grid", gap: 8 }}>
-                {[{ pid: props.myPid, name: "You", color: "var(--you)", delta: myVirt.delta, stops }, { pid: "ai", name: "AI", color: "var(--ai)", delta: aiVirt.delta, stops: ai.stops }, ...otherDeltas]
-                  .sort((a, b) => a.delta - b.delta).map((o, i) => (
-                    <div key={o.pid ?? i} style={{ display: "grid", gridTemplateColumns: "20px 10px 1fr auto auto", gap: 10, alignItems: "center" }}>
-                      <span className="num dim">{i + 1}</span>
-                      <span style={{ width: 10, height: 10, borderRadius: 5, background: o.color }} />
-                      <span style={{ fontWeight: 600 }}>{o.name}</span>
-                      <span className="dim" style={{ fontSize: 12 }}>{o.stops.length} stop{o.stops.length === 1 ? "" : "s"}</span>
-                      <span className="mono" style={{ fontSize: 13 }}>{fmtDelta(o.delta)}</span>
-                    </div>
-                  ))}
-              </div>
-            </div>
+          {props.room && (
+            <RoomPanel room={props.room} myPid={props.myPid!} live={live}
+              standings={[{ pid: props.myPid!, name: "You", color: "var(--you)", delta: myVirt.delta, stops }, { pid: "ai", name: "AI", color: "var(--ai)", delta: aiVirt.delta, stops: ai.stops }, ...otherDeltas]} />
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const tag3 = (n: string) => (n.trim().split(/\s+/)[0] || "P").slice(0, 3).toUpperCase();
+
+interface RoomCtx {
+  feed: FeedItem[]; onSay: (k: number) => void; series: Record<string, number>; round: number; host: boolean;
+  players: RoomPlayer[]; onRematch: (race?: number, driver?: string) => void; next?: string;
+}
+
+/** Room standings, the pit-wall radio between friends, and a running log of everyone's calls. */
+function RoomPanel({ room, myPid, standings, live }: { room: RoomCtx; myPid: string; live: boolean; standings: { pid?: string; name: string; color: string; delta: number; stops: Strategy["stops"] }[] }) {
+  const feedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { feedRef.current?.scrollTo({ top: 1e6, behavior: "smooth" }); }, [room.feed.length]);
+  const colorOf = (pid: string) => (pid === myPid ? "var(--you)" : room.players.find((p) => p.pid === pid)?.color ?? "var(--dim)");
+  return (
+    <div className="panel">
+      <div className="panel-h">The room <span className="sub">· race {room.round}</span></div>
+      <div className="panel-b" style={{ display: "grid", gap: 8 }}>
+        {[...standings].sort((a, b) => a.delta - b.delta).map((o, i) => (
+          <div key={o.pid ?? i} className="rm-row">
+            <span className="num dim">{i + 1}</span>
+            <span style={{ width: 10, height: 10, borderRadius: 5, background: o.color }} />
+            <span style={{ fontWeight: 650, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.name}</span>
+            <span className="dim" style={{ fontSize: 12 }}>{o.stops.length} stop{o.stops.length === 1 ? "" : "s"}</span>
+            <span className="mono" style={{ fontSize: 13 }}>{fmtDelta(o.delta)}</span>
+          </div>
+        ))}
+        <div className="rm-feed" ref={feedRef} aria-live="polite">
+          {room.feed.length === 0 && <div className="dim" style={{ fontSize: 13 }}>Calls and radio from the room show up here.</div>}
+          {room.feed.map((f) => (
+            <div key={f.id} className={`rm-msg ${f.kind}`}>
+              <b style={{ color: colorOf(f.pid) }}>{f.pid === myPid ? "You" : f.name}</b>
+              {f.kind === "say" ? <span className="rm-bubble">“{f.text}”</span> : <span className="dim">{f.text}</span>}
+            </div>
+          ))}
+        </div>
+        <div className="rm-radio" role="group" aria-label="Radio to the room">
+          {RADIO.map((r, k) => <button key={k} className="chip" disabled={!live} onClick={() => room.onSay(k)}>{r}</button>)}
         </div>
       </div>
     </div>
@@ -537,7 +709,7 @@ function StartLights({ msToGo }: { msToGo: number }) {
 }
 
 // ============================================================ results
-function Results(props: { pack: RacePack; ci: number; stops: Strategy["stops"]; aiStops: Strategy["stops"]; mode: "solo" | "multi"; onRestart?: () => void; serverResults?: RoomState["results"]; others?: RoomPlayer[]; myPid?: string }) {
+function Results(props: { pack: RacePack; ci: number; stops: Strategy["stops"]; aiStops: Strategy["stops"]; mode: "solo" | "multi"; onRestart?: () => void; serverResults?: RoomState["results"]; others?: RoomPlayer[]; myPid?: string; room?: RoomCtx }) {
   const { pack, ci, stops, aiStops } = props;
   const car = pack.cars[ci];
   const me = simulate(pack, ci, { stops });
@@ -553,16 +725,29 @@ function Results(props: { pack: RacePack; ci: number; stops: Strategy["stops"]; 
     const r = await fetch("/api/score", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ race: pack.id, driver: car.code, name: name || "Anon", stops, ai: aiStops }) }).then((r) => r.json());
     setSub(r);
   };
-  const verdict = !me.legal ? "Disqualified" : beatAi && beatReal ? "You beat the pit wall." : beatAi ? "You beat the AI." : beatReal ? "You beat the real team." : "The pit wall wins.";
+  const friends = (props.others ?? []).map((o) => ({ o, r: simulate(pack, ci, { stops: o.stops }) }));
+  const t = (r: ReturnType<typeof simulate>) => (r.legal ? r.time : 1e9);
+  const duel = friends.length === 1 ? friends[0] : null;
+  const humansAhead = friends.filter((f) => t(f.r) < t(me) - 0.05).length;
+  const verdict = duel
+    ? (Math.abs(t(duel.r) - t(me)) < 0.05 ? `Dead heat with ${duel.o.name}.` : t(me) < t(duel.r) ? `You beat ${duel.o.name}.` : `${duel.o.name} beat you.`)
+    : friends.length > 1 ? (humansAhead === 0 ? "You win the room." : `P${humansAhead + 1} of ${friends.length + 1} in the room.`)
+    : !me.legal ? "Disqualified" : beatAi && beatReal ? "You beat the pit wall." : beatAi ? "You beat the AI." : beatReal ? "You beat the real team." : "The pit wall wins.";
+  const won = friends.length ? humansAhead === 0 && me.legal : beatAi;
+  const margin = duel && me.legal && duel.r.legal ? Math.abs(duel.r.time - me.time) : null;
   const rows = [
     { label: "You", color: "var(--you)", r: me, s: stops },
+    ...friends.map((f) => ({ label: f.o.name, color: f.o.color, r: f.r, s: f.o.stops })),
     { label: "AI", color: "var(--ai)", r: ai, s: aiStops },
     { label: `Real ${car.team}`, color: "var(--real)", r: real, s: realStrategy(pack, ci).stops },
   ].sort((a, b) => (a.r.legal ? a.r.time : 1e9) - (b.r.legal ? b.r.time : 1e9));
   return (
     <div className="wrap" style={{ paddingTop: 44, maxWidth: 980, paddingBottom: 40 }}>
+      <style>{GAME_CSS}</style>
       <div className="eyebrow">Chequered flag · {pack.year} {pack.name} · {car.name}</div>
-      <h1 className="h1" style={{ fontSize: "clamp(48px, 7.5vw, 96px)", marginTop: 12, color: !me.legal ? "var(--red)" : beatAi ? "var(--you)" : "var(--text)" }}>{verdict}</h1>
+      <h1 className="h1" style={{ fontSize: "clamp(48px, 7.5vw, 96px)", marginTop: 12, color: !me.legal ? "var(--red)" : won ? "var(--you)" : "var(--text)" }}>{verdict}</h1>
+      {margin != null && margin >= 0.05 && <div className="display" style={{ fontSize: 24, marginTop: 6 }}>by {margin.toFixed(1)} seconds{margin < 2 ? ", inside the model's margin. Call it a photo finish." : "."}</div>}
+      {props.room && <SeriesBar room={props.room} myPid={props.myPid!} />}
       <p className="lead" style={{ marginTop: 14 }}>Where each strategy would have finished, scored by a tyre model of this exact race.<Info title="How scoring works">We take the real car's race time and adjust it lap by lap for the difference between your tyres and the real ones, plus the pit-stop cost difference (cheaper under a safety car, free under a red flag). Traffic isn't modelled, so treat a second or two as a tie.</Info></p>
       <div style={{ display: "grid", gap: 12, marginTop: 26 }}>
         {rows.map((x, i) => (
@@ -580,9 +765,10 @@ function Results(props: { pack: RacePack; ci: number; stops: Strategy["stops"]; 
           </div>
         ))}
       </div>
+      {props.room && <RematchBar room={props.room} pack={pack} ci={ci} />}
       {props.serverResults && (
         <div className="panel" style={{ marginTop: 18 }}>
-          <div className="panel-h">Room results <span className="sub">· scored on the server</span></div>
+          <div className="panel-h">Room results <span className="sub">· re-scored on the server</span></div>
           <table className="t"><tbody>
             {props.serverResults.map((r, i) => <tr key={r.pid} className={r.pid === props.myPid ? "hl" : ""}><td className="n">{i + 1}</td><td>{r.name}</td><td className="n">{r.legal ? `P${r.finish}` : "DSQ"}</td><td className="n">{fmtDelta(r.delta)}</td></tr>)}
           </tbody></table>
@@ -615,6 +801,37 @@ function Results(props: { pack: RacePack; ci: number; stops: Strategy["stops"]; 
   );
 }
 
+function SeriesBar({ room, myPid }: { room: RoomCtx; myPid: string }) {
+  const rows = rivalryLine(room.series, room.players, myPid);
+  if (!rows) return null;
+  return (
+    <div className="series-bar">
+      <span className="dim">Series after {room.round} race{room.round === 1 ? "" : "s"}</span>
+      {rows.map((r) => <span key={r.p.pid} className="sb-item"><b style={{ color: r.p.pid === myPid ? "var(--you)" : r.p.color }}>{r.w}</b>{r.p.pid === myPid ? "You" : r.p.name}</span>)}
+    </div>
+  );
+}
+
+function RematchBar({ room, pack, ci }: { room: RoomCtx; pack: RacePack; ci: number }) {
+  const idx = useAsync(loadIndex, []);
+  const host = room.players.find((p) => p.host);
+  if (room.next) return <div className="rematch"><span>Rematch room is open.</span><Link to={`/play/room/${room.next}`} className="btn you sm">Join the rematch <span className="arr">→</span></Link></div>;
+  if (!room.host) return <div className="rematch"><span className="pulse" /><span>Waiting for {host?.name ?? "the host"} to call a rematch…</span></div>;
+  const random = () => {
+    const pool = (idx.data ?? []).filter((r) => r.id !== pack.id);
+    const r = pool[Math.floor(Math.random() * pool.length)];
+    if (r) room.onRematch(r.id, "");
+  };
+  return (
+    <div className="rematch">
+      <span>Again?</span>
+      <button className="btn you sm" onClick={() => room.onRematch()}>Rematch: same race <span className="arr">→</span></button>
+      <button className="btn ghost sm" disabled={!idx.data} onClick={random}>Rematch: surprise race</button>
+      <span className="dim" style={{ fontSize: 13 }}>Everyone moves over with you and the series score carries on. Same race keeps {pack.cars[ci].code}'s car.</span>
+    </div>
+  );
+}
+
 const SETUP_CSS = `
 .how3 { list-style: none; padding: 0; margin: 32px 0 28px; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 0; border-top: 3px solid var(--text); border-bottom: 1px solid var(--line-2); }
 .how3 li { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px 16px 0; }
@@ -638,6 +855,8 @@ const SETUP_CSS = `
 .pc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .pc-code { font-family: var(--display); font-weight: 700; font-size: 21px; }
 .brief { position: sticky; top: 80px; padding: 20px; }
+.brief-car { margin: 6px -10px -6px; }
+.friends { padding-top: 12px; border-top: 1px solid var(--line); margin-top: 4px; }
 .brief-facts { display: grid; gap: 0; margin-top: 16px; border-top: 1.5px solid var(--text); }
 .brief-facts div { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .brief-facts span { color: var(--dim); }
@@ -648,6 +867,20 @@ const SETUP_CSS = `
 `;
 
 const GAME_CSS = `
+.rm-row { display: grid; grid-template-columns: 20px 10px minmax(0,1fr) auto auto; gap: 10px; align-items: center; }
+.rm-feed { max-height: 190px; overflow-y: auto; display: grid; gap: 6px; align-content: start; padding: 10px 0 2px; margin-top: 4px; border-top: 1px solid var(--line); font-size: 14px; }
+.rm-msg { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; line-height: 1.35; }
+.rm-bubble { background: var(--board); color: var(--board-ink); padding: 2px 8px; border-radius: 2px; font-weight: 500; }
+.rm-radio { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.rm-radio .chip { font-size: 13px; }
+.series-bar { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; margin-top: 16px; padding: 10px 14px; background: var(--s1); border: 1px solid var(--line-2); border-left: 5px solid var(--text); }
+.sb-item { display: inline-flex; gap: 8px; align-items: baseline; font-weight: 600; }
+.sb-item b { font-family: var(--display); font-size: 30px; line-height: 1; }
+.rematch { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 18px; padding: 14px 16px; background: var(--board); color: var(--board-ink); border-radius: 3px; }
+.rematch > span:first-child { font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--flag); }
+.rematch .dim { color: #b9b4aa; }
+.pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--green); animation: pw-pulse 1.4s ease-in-out infinite; }
+@keyframes pw-pulse { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
 .game-grid { grid-template-columns: 330px minmax(0,1fr) 340px; }
 .score { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .scorebox { display: grid; grid-template-columns: auto auto; column-gap: 10px; align-items: baseline; padding: 6px 12px; border-radius: 2px; background: var(--s1); border: 1px solid var(--line-2); border-left: 5px solid var(--c); }

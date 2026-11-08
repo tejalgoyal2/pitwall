@@ -105,29 +105,29 @@ export function useClock(opts: { laps: number; msPerLap: number; startAt?: numbe
 // ---------------------------------------------------------------- live tower
 export interface TowerRow {
   key: string; ci: number; code: string; team: string; color: string; pos: number; gap: number; interval: number;
-  cmp: Compound; age: number; stops: number; lapsDone: number; inPit: boolean; out: boolean; ghost?: "you" | "ai" | "real";
-  label?: string; lastLap: number | null; x: number;
+  cmp: Compound; age: number; stops: number; lapsDone: number; inPit: boolean; out: boolean; ghost?: "you" | "ai" | "real" | "friend";
+  label?: string; gcolor?: string; gtext?: string; lastLap: number | null; x: number;
 }
 
 /** Tower at race time t: every car at its own last line crossing, plus optional ghost rows. */
-export function towerAt(pack: RacePack, t: number, ghosts: { key: string; ghost: "you" | "ai"; label: string; virt: VirtualCar }[] = []): TowerRow[] {
+export function towerAt(pack: RacePack, t: number, ghosts: { key: string; ghost: "you" | "ai" | "friend"; label: string; virt: VirtualCar; color?: string; text?: string }[] = []): TowerRow[] {
   const rows: TowerRow[] = [];
-  const add = (ci: number, virt: VirtualCar | null, key: string, ghost?: "you" | "ai", label?: string) => {
+  const add = (ci: number, virt: VirtualCar | null, key: string, ghost?: "you" | "ai" | "friend", label?: string, gcolor?: string, gtext?: string) => {
     const car = pack.cars[ci];
     let done = 0;
     while (done < car.x.length && car.x[done] != null && (car.x[done] as number) <= t) done++;
     const last = lastLapOf(pack, ci);
     const out = done >= last && last < pack.laps && (car.result.dnf || (car.result.laps ?? 0) < pack.laps - 3) && t > (car.x[last - 1] ?? 0) + 30;
     if (done === 0) {
-      rows.push({ key, ci, code: car.code, team: car.team, color: car.color, pos: 0, gap: 0, interval: 0, cmp: (car.cmp.find(Boolean) ?? "U") as Compound, age: car.age.find((a) => a != null) ?? 0, stops: 0, lapsDone: 0, inPit: false, out: last === 0, ghost, label, lastLap: null, x: -(100 - (car.grid ?? 30)) });
+      rows.push({ key, ci, code: car.code, team: car.team, color: car.color, pos: 0, gap: 0, interval: 0, cmp: (car.cmp.find(Boolean) ?? "U") as Compound, age: car.age.find((a) => a != null) ?? 0, stops: 0, lapsDone: 0, inPit: false, out: last === 0, ghost, label, gcolor, gtext, lastLap: null, x: -(100 - (car.grid ?? 30)) });
       return;
     }
     const s = snapshot(pack, done, virt).find((c) => c.ci === ci)!;
     const inPit = virt ? virt.stops.some((st) => st.lap === done) : car.pit[done - 1] === 1 || car.pit[done - 1] === 2;
-    rows.push({ key, ci, code: car.code, team: car.team, color: car.color, pos: 0, gap: 0, interval: 0, cmp: s.cmp, age: s.age, stops: s.stops, lapsDone: done, inPit: inPit && t - (car.x[done - 1] as number) < 25, out, ghost, label, lastLap: s.lastLap, x: s.x });
+    rows.push({ key, ci, code: car.code, team: car.team, color: car.color, pos: 0, gap: 0, interval: 0, cmp: s.cmp, age: s.age, stops: s.stops, lapsDone: done, inPit: inPit && t - (car.x[done - 1] as number) < 25, out, ghost, label, gcolor, gtext, lastLap: s.lastLap, x: s.x });
   };
   pack.cars.forEach((_, ci) => add(ci, null, `c${ci}`));
-  for (const g of ghosts) add(g.virt.ci, g.virt, g.key, g.ghost, g.label);
+  for (const g of ghosts) add(g.virt.ci, g.virt, g.key, g.ghost, g.label, g.color, g.text);
   const running = rows.filter((r) => !r.out).sort((a, b) => b.lapsDone - a.lapsDone || a.x - b.x);
   const outs = rows.filter((r) => r.out).sort((a, b) => b.lapsDone - a.lapsDone);
   const all = [...running, ...outs];

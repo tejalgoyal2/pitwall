@@ -3,23 +3,42 @@
 // against its own clock (so a slow or cheating client can't box in the past),
 // relays calls to everyone, and scores the race with the shared judge at the end.
 // Race data itself is static and comes from the CDN; only calls go over the socket.
+//
+// v0.4: rooms know who invited whom (the host), carry a running head-to-head
+// tally into rematches, and relay short pit-wall radio calls between friends.
 import { DurableObject } from "cloudflare:workers";
 import type { Compound } from "../shared/types";
 import { simulate } from "../shared/sim";
 import { loadPack, carIndex } from "./tools";
 import type { Env } from "./index";
 
-interface Player { pid: string; name: string; color: string; host: boolean; stops: { lap: number; cmp: Compound }[]; online: boolean }
+interface Player { pid: string; name: string; color: string; host: boolean; stops: { lap: number; cmp: Compound }[]; online: boolean; joinedAt: number }
 interface RoomState {
   code: string; race: number; driver: string; msPerLap: number; laps: number;
   status: "lobby" | "running" | "done"; startAt: number | null; players: Player[];
   results?: { pid: string; name: string; delta: number; finish: number; legal: boolean; note: string | null }[];
+  /** head-to-head wins by player id, carried from room to room by rematches */
+  series?: Record<string, number>;
+  /** which race of the series this is (1 = first) */
+  round?: number;
+  next?: string; // rematch room code, once the host has asked for one
+  createdAt?: number;
 }
 
-const COLORS = ["#FF3D7F", "#FFB020", "#7CFF4F", "#B26BFF", "#FF7A3D", "#4FD1FF", "#FFE14F", "#FF5CF0"];
+// Friends get these; "you" is always drawn in the site's orange and the AI in cobalt, so neither is here.
+const COLORS = ["#0F8B6F", "#C2185B", "#7B3FB3", "#B8860B", "#00838F", "#8D5A2B", "#5C6BC0", "#D84315"];
+export const RADIO = ["Box, box!", "Stay out", "Good call", "That's a mistake", "Undercut's on", "Push now", "Copy", "Tyres are gone"];
+
+export function roomCode() {
+  const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => a[b % a.length]).join("");
+}
+
+const clean = (s: unknown) => String(s ?? "").replace(/[^\p{L}\p{N} _.'-]/gu, "").trim().slice(0, 16);
 
 export class RaceRoom extends DurableObject<Env> {
   state: RoomState | null = null;
+  lastSay = new Map<string, number>();
 
   async load(): Promise<RoomState | null> {
     if (!this.state) this.state = (await this.ctx.storage.get<RoomState>("s")) ?? null;
@@ -36,8 +55,12 @@ export class RaceRoom extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.endsWith("/init")) {
-      const b = await req.json<{ code: string; race: number; driver: string; msPerLap: number; laps: number }>();
-      this.state = { ...b, status: "lobby", startAt: null, players: [] };
+      const b = await req.json<{ code: string; race: number; driver: string; msPerLap: number; laps: number; series?: Record<string, number>; round?: number; players?: Player[] }>();
+      this.state = {
+        code: b.code, race: b.race, driver: b.driver, msPerLap: b.msPerLap, laps: b.laps,
+        status: "lobby", startAt: null, players: (b.players ?? []).map((p) => ({ ...p, stops: [], online: false })),
+        series: b.series ?? {}, round: b.round ?? 1, createdAt: Date.now(),
+      };
       await this.save();
       return Response.json({ ok: true });
     }
@@ -60,9 +83,11 @@ export class RaceRoom extends DurableObject<Env> {
       let p = s.players.find((x) => x.pid === pid);
       if (!p) {
         if (s.players.length >= 8) { ws.send(JSON.stringify({ t: "error", msg: "Room is full" })); return; }
-        p = { pid, name: String(m.name ?? "Player").slice(0, 16) || "Player", color: COLORS[s.players.length % COLORS.length], host: s.players.length === 0, stops: [], online: true };
+        const used = new Set(s.players.map((x) => x.color));
+        p = { pid, name: clean(m.name) || "Player", color: COLORS.find((c) => !used.has(c)) ?? COLORS[s.players.length % COLORS.length], host: !s.players.some((x) => x.host), stops: [], online: true, joinedAt: Date.now() };
         s.players.push(p);
-      } else { p.online = true; if (m.name) p.name = String(m.name).slice(0, 16); }
+        if (s.players.length > 1) this.broadcast({ t: "joined", pid: p.pid, name: p.name });
+      } else { p.online = true; if (clean(m.name)) p.name = clean(m.name); }
       await this.save();
       this.broadcast(this.publicState());
       return;
@@ -91,6 +116,36 @@ export class RaceRoom extends DurableObject<Env> {
       this.broadcast({ t: "stop", pid: me.pid, name: me.name, lap: inLap, cmp });
       return;
     }
+    if (m.t === "say") {
+      const k = Number(m.k);
+      const now = Date.now();
+      if (!Number.isInteger(k) || k < 0 || k >= RADIO.length || now - (this.lastSay.get(me.pid) ?? 0) < 1500) return;
+      this.lastSay.set(me.pid, now);
+      this.broadcast({ t: "say", pid: me.pid, name: me.name, color: me.color, k, at: now });
+      return;
+    }
+    if (m.t === "rematch" && me.host && s.status === "done") {
+      if (s.next) { this.broadcast({ t: "rematch", code: s.next }); return; }
+      let race = s.race, driver = s.driver, laps = s.laps;
+      if (m.race && Number(m.race) !== s.race) {
+        try {
+          const pack = await loadPack(this.env, Number(m.race));
+          race = pack.id; laps = pack.laps;
+          const fin = pack.cars.filter((c) => c.result.pos && !c.result.dnf).sort((a, b) => (a.result.pos ?? 99) - (b.result.pos ?? 99));
+          driver = m.driver ? pack.cars[carIndex(pack, String(m.driver))].code : (fin[Math.min(5, fin.length - 1)] ?? pack.cars[0]).code;
+        } catch { ws.send(JSON.stringify({ t: "error", msg: "Couldn't load that race" })); return; }
+      }
+      const code = roomCode();
+      const stub = this.env.ROOMS.get(this.env.ROOMS.idFromName(code));
+      await stub.fetch("https://room/init", {
+        method: "POST",
+        body: JSON.stringify({ code, race, driver, msPerLap: s.msPerLap, laps, series: s.series, round: (s.round ?? 1) + 1, players: s.players.map((p) => ({ pid: p.pid, name: p.name, color: p.color, host: p.host, joinedAt: p.joinedAt })) }),
+      });
+      s.next = code;
+      await this.save();
+      this.broadcast({ t: "rematch", code });
+      return;
+    }
     if (m.t === "ping") ws.send(JSON.stringify({ t: "pong", now: Date.now(), c: m.c }));
   }
 
@@ -110,6 +165,11 @@ export class RaceRoom extends DurableObject<Env> {
       const r = simulate(pack, ci, { stops: p.stops });
       return { pid: p.pid, name: p.name, delta: r.delta, finish: r.finishPos, legal: r.legal, note: r.note };
     }).sort((a, b) => (a.legal === b.legal ? a.delta - b.delta : a.legal ? -1 : 1));
+    // head-to-head: the best legal strategist takes the round (ties under 0.05 s go to nobody)
+    const [w, r2] = s.results;
+    if (s.results.length > 1 && w?.legal && (!r2?.legal || r2.delta - w.delta >= 0.05)) {
+      s.series = { ...(s.series ?? {}), [w.pid]: (s.series?.[w.pid] ?? 0) + 1 };
+    }
     s.status = "done";
     await this.save();
     try {

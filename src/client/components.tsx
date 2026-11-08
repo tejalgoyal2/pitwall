@@ -38,6 +38,7 @@ export function Nav() {
         <Logo />
         <div className="links">
           <Link to="/races" className={on("/races") || on("/watch")}>Races</Link>
+          <Link to="/garage" className={on("/garage")}>Garage</Link>
           <Link to="/lab" className={on("/lab")}>Lab</Link>
           <Link to="/story" className={`long ${on("/story")}`}>How it's built</Link>
           <Link to="/play" className={`cta ${on("/play")}`}>Play</Link>
@@ -137,7 +138,7 @@ export function CompoundPicker({ value, onChange, options = ["S", "M", "H", "I",
 }
 
 // ---------------------------------------------------------------- track map
-interface TrackCar { key: string; ci: number; color: string; code: string; ghost?: "you" | "ai"; t: number; focus?: boolean }
+interface TrackCar { key: string; ci: number; color: string; code: string; ghost?: "you" | "ai" | "friend"; gtext?: string; t: number; focus?: boolean }
 
 function useTrackGeometry(track: [number, number][]) {
   return useMemo(() => {
@@ -205,7 +206,7 @@ export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "fo
         const r = dot * (strong ? 1.35 : 1);
         const col = c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.color;
         const label = showLabels === "all" || (showLabels === "focus" && strong);
-        const text = c.ghost ? (c.ghost === "you" ? "YOU" : "AI") : c.code;
+        const text = c.gtext ?? (c.ghost ? (c.ghost === "you" ? "YOU" : "AI") : c.code);
         const fs = span / 30;
         return (
           <g key={c.key} transform={`translate(${x},${y})`}>
@@ -237,12 +238,12 @@ export function Tower({ rows, focus, onFocus, probs, showProb }: { rows: TowerRo
       </div>
       {rows.map((r) => {
         const p = probs?.get(r.ci);
-        const ghostCol = r.ghost === "you" ? "var(--you)" : r.ghost === "ai" ? "var(--ai)" : undefined;
+        const ghostCol = r.gcolor ?? (r.ghost === "you" ? "var(--you)" : r.ghost === "ai" ? "var(--ai)" : undefined);
         return (
           <div key={r.key} role="row" className={`tower-row${r.out ? " out" : ""}${!r.ghost && r.ci === focus ? " focus" : ""}${r.ghost ? ` ghost-${r.ghost}` : ""}`} onClick={() => !r.ghost && onFocus?.(r.ci)} style={{ cursor: onFocus && !r.ghost ? "pointer" : undefined }}>
             <span className="pos">{r.ghost ? "" : r.out ? "—" : r.pos}</span>
             <span className="bar" style={{ background: ghostCol ?? r.color }} />
-            <span className="code" style={{ color: ghostCol }}>{r.ghost ? (r.ghost === "you" ? "YOU" : "AI") : r.code}</span>
+            <span className="code" style={{ color: ghostCol }}>{r.gtext ?? (r.ghost ? (r.ghost === "you" ? "YOU" : "AI") : r.code)}</span>
             <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
               {r.inPit && <span className="badge-pit">PIT</span>}
               {r.out && <span className="dim" style={{ fontSize: 12 }}>Out</span>}

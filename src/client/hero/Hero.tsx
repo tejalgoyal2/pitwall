@@ -19,7 +19,8 @@ export function Hero({ pack, onPhase, fallback }: { pack: RacePack; onPhase?: (p
   useEffect(() => {
     if (!ok || !canvas.current || !overlay.current) return;
     let dead = false;
-    import("./scene").then(({ createHero }) => {
+    import("./scene").then(async ({ createHero, carFonts }) => {
+      await carFonts();
       if (dead || !canvas.current || !overlay.current) return;
       try {
         handle.current = createHero({
