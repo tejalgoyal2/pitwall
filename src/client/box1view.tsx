@@ -133,7 +133,7 @@ export function Box1Chart({ pack, model, driver, onDriver, drivers }: { pack: Ra
 export const BOX1_CSS = `
 .b1-drivers { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .b1-drivers button { height: 34px; min-width: 56px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--s1); border-left: 4px solid var(--team); border-radius: 2px; cursor: pointer;
-  font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: .03em; color: var(--muted); }
+  font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 17px; letter-spacing: .03em; color: var(--muted); }
 .b1-drivers button.on { background: var(--text); color: var(--bg); border-color: var(--text); border-left-color: var(--team); }
 .b1-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: stretch; }
 .b1-chart { position: relative; min-width: 0; }
@@ -142,10 +142,10 @@ export const BOX1_CSS = `
 .b1-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
 .b1-wait { position: absolute; inset: 0 0 40px; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 15px; }
 .b1-board { padding: 16px 18px; display: grid; gap: 12px; align-content: start; }
-.b1-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid #2c2c2c; padding-bottom: 10px; }
-.b1-row .dim { font-family: var(--display); font-weight: 600; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
-.b1-row small { font-size: .55em; color: #cfcac0; }
-.b1-real { font-size: 15px; color: #cfcac0; }
+.b1-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid #262a31; padding-bottom: 10px; }
+.b1-row .dim { font-family: var(--display); font-stretch: var(--cond); font-weight: 600; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
+.b1-row small { font-size: .55em; color: #c3c8d0; }
+.b1-real { font-size: 15px; color: #c3c8d0; }
 .b1-real b { font-weight: 700; }
 @media (max-width: 820px) { .b1-grid { grid-template-columns: 1fr; } .b1-svg { height: 200px; } }
 `;

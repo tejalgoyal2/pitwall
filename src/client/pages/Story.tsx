@@ -32,7 +32,7 @@ export default function Story() {
     <div ref={root} className="story">
       <style>{STORY_CSS}</style>
       <header className="wrap story-head">
-        <h1 className="h1" style={{ fontSize: "clamp(52px, 7vw, 104px)", maxWidth: 1100 }}>Building an AI race engineer, and measuring it honestly</h1>
+        <h1 className="h1" style={{ fontSize: "clamp(42px, 5.4vw, 84px)", maxWidth: 1200 }}>Building an AI race engineer, <span style={{ color: "var(--dim)" }}>and measuring it honestly</span></h1>
         <p className="lead" style={{ marginTop: 22, maxWidth: 720 }}>Pit Wall replays real Formula 1 races from timing data, lets an AI make the pit-stop calls, and lets you try to beat it. This is how it works, what I measured, and what I got wrong along the way.</p>
         <div className="meta">
           <div><span>Built by</span>Tejal Goyal, solo</div>
@@ -216,11 +216,11 @@ function PitWindow({ pack }: { pack: RacePack }) {
         onPointerMove={(ev) => { const r = ref.current!.getBoundingClientRect(); const l = Math.round(((ev.clientX - r.left) / r.width * W - P.l) / (W - P.l - P.r) * (pack.laps - 1) + 1); setHover(Math.max(3, Math.min(pack.laps - 3, l))); }}
         onPointerLeave={() => setHover(null)} role="img" aria-label="Race time versus stop lap">
         {pack.status.split("").map((s, i) => s !== "G" && <rect key={i} x={x(i + 1) - 3} width={(W - P.l - P.r) / (pack.laps - 1)} y={P.t} height={H - P.t - P.b} fill="var(--amber)" opacity={s === "V" ? 0.07 : 0.12} />)}
-        {[lo, 0, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--line-2)" : "var(--line)"} strokeDasharray={v === 0 ? "4 4" : undefined} /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Barlow">{v > 0 ? "+" : ""}{v.toFixed(0)}s</text></g>)}
-        {[10, 20, 30, 40, 50, 60, 70].filter((l) => l < pack.laps).map((l) => <text key={l} x={x(l)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Barlow">L{l}</text>)}
+        {[lo, 0, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--line-2)" : "var(--line)"} strokeDasharray={v === 0 ? "4 4" : undefined} /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Saira">{v > 0 ? "+" : ""}{v.toFixed(0)}s</text></g>)}
+        {[10, 20, 30, 40, 50, 60, 70].filter((l) => l < pack.laps).map((l) => <text key={l} x={x(l)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Saira">L{l}</text>)}
         <path d={path} fill="none" stroke="var(--ai)" strokeWidth={2.2} strokeLinejoin="round" />
-        {data.real.map((s) => <g key={s.lap}><line x1={x(s.lap)} x2={x(s.lap)} y1={P.t} y2={H - P.b} stroke="var(--real)" strokeWidth={1.5} /><text x={x(s.lap) + 5} y={P.t + 12} fontSize={11.5} fill="var(--real)" fontFamily="Barlow">real stop · L{s.lap}</text></g>)}
-        {data.best && <g><circle cx={x(data.best.lap)} cy={y(data.best.d)} r={5} fill="var(--ai)" /><text x={x(data.best.lap)} y={y(data.best.d) + 20} textAnchor="middle" fontSize={11.5} fill="var(--ai)" fontFamily="Barlow">best · L{data.best.lap}</text></g>}
+        {data.real.map((s) => <g key={s.lap}><line x1={x(s.lap)} x2={x(s.lap)} y1={P.t} y2={H - P.b} stroke="var(--real)" strokeWidth={1.5} /><text x={x(s.lap) + 5} y={P.t + 12} fontSize={11.5} fill="var(--real)" fontFamily="Saira">real stop · L{s.lap}</text></g>)}
+        {data.best && <g><circle cx={x(data.best.lap)} cy={y(data.best.d)} r={5} fill="var(--ai)" /><text x={x(data.best.lap)} y={y(data.best.d) + 20} textAnchor="middle" fontSize={11.5} fill="var(--ai)" fontFamily="Saira">best · L{data.best.lap}</text></g>}
         {hp && <g><line x1={x(hp.lap)} x2={x(hp.lap)} y1={P.t} y2={H - P.b} stroke="var(--muted)" strokeDasharray="2 3" /><circle cx={x(hp.lap)} cy={y(hp.d)} r={4} fill="var(--text)" /></g>}
       </svg>
       <figcaption className="dim">
@@ -251,8 +251,8 @@ function TyreCurves({ pack }: { pack: RacePack }) {
         <div style={{ display: "flex", gap: 12 }}>{used.map((c) => <span key={c} className="legend"><Tyre c={c} />{COMPOUND_NAME[c]}</span>)}</div>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", display: "block" }} role="img" aria-label="Tyre degradation curves">
-        {[0, hi / 2, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--line)" /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Barlow">+{v.toFixed(1)}s</text></g>)}
-        {[0, 10, 20, 30].map((a) => <text key={a} x={x(a)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Barlow">{a} laps</text>)}
+        {[0, hi / 2, hi].map((v) => <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--line)" /><text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="var(--dim)" fontFamily="Saira">+{v.toFixed(1)}s</text></g>)}
+        {[0, 10, 20, 30].map((a) => <text key={a} x={x(a)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--dim)" fontFamily="Saira">{a} laps</text>)}
         {used.map((c) => <path key={c} d={Array.from({ length: A + 1 }, (_, a) => `${a ? "L" : "M"}${x(a).toFixed(1)},${y(val(c, a)).toFixed(1)}`).join("")} fill="none" stroke={COMPOUND_COLOR[c]} strokeWidth={2.4} />)}
       </svg>
       <figcaption className="dim">Fitted on every car's clean laps of this race (the "hindsight" model the game is scored with). The live model the AI uses is refitted each lap on laps so far.</figcaption>
@@ -290,7 +290,7 @@ function EvalBars({ e }: { e: any }) {
 // ---------------------------------------------------------------- diagrams
 function AgentDiagram() {
   const box = (x: number, y: number, w: number, h: number, t: string, s: string, c = "var(--line-2)") => (
-    <g><rect x={x} y={y} width={w} height={h} rx={2} fill="var(--s1)" stroke={c} /><text x={x + 14} y={y + 24} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Barlow">{t}</text>{s.split("\n").map((l, i) => <text key={i} x={x + 14} y={y + 44 + i * 16} fontSize={12} fill="var(--dim)" fontFamily="Barlow">{l}</text>)}</g>
+    <g><rect x={x} y={y} width={w} height={h} rx={2} fill="var(--s1)" stroke={c} /><text x={x + 14} y={y + 24} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Saira">{t}</text>{s.split("\n").map((l, i) => <text key={i} x={x + 14} y={y + 44 + i * 16} fontSize={12} fill="var(--dim)" fontFamily="Saira">{l}</text>)}</g>
   );
   const arr = (d: string) => <path d={d} fill="none" stroke="var(--dim)" strokeWidth={1.3} markerEnd="url(#sa)" />;
   return (
@@ -304,7 +304,7 @@ function AgentDiagram() {
         {box(470, 150, 280, 74, "Trace + cache", "every step streamed to the UI\ncached and logged in D1")}
         {box(10, 150, 170, 74, "No model left?", "simulator + trees answer\nwith a templated radio", "rgba(242,193,78,.4)")}
         {arr("M180,57 L228,57")}{arr("M420,47 L468,47")}{arr("M468,70 L422,70")}{arr("M325,94 L325,148")}{arr("M420,187 L468,187")}{arr("M228,187 L182,187")}
-        <text x={444} y={40} fontSize={11} fill="var(--dim)" fontFamily="Barlow" textAnchor="middle">≤4 rounds</text>
+        <text x={444} y={40} fontSize={11} fill="var(--dim)" fontFamily="Saira" textAnchor="middle">≤4 rounds</text>
       </svg>
     </figure>
   );
@@ -315,15 +315,15 @@ function RoomDiagram() {
     <figure className="panel fig" style={{ overflowX: "auto" }}>
       <svg viewBox="0 0 760 200" style={{ width: "100%", minWidth: 600, display: "block" }} role="img" aria-label="Multiplayer architecture">
         <defs><marker id="sb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--dim)" /></marker></defs>
-        {[0, 1, 2].map((i) => <g key={i}><rect x={10} y={14 + i * 60} width={150} height={46} rx={2} fill="var(--s1)" stroke="var(--you)" /><text x={24} y={42 + i * 60} fontSize={13.5} fill="var(--text)" fontFamily="Barlow">Player {i + 1} · browser</text></g>)}
+        {[0, 1, 2].map((i) => <g key={i}><rect x={10} y={14 + i * 60} width={150} height={46} rx={2} fill="var(--s1)" stroke="var(--you)" /><text x={24} y={42 + i * 60} fontSize={13.5} fill="var(--text)" fontFamily="Saira">Player {i + 1} · browser</text></g>)}
         <rect x={270} y={34} width={240} height={130} rx={2} fill="var(--s1)" stroke="var(--ai)" />
-        <text x={288} y={62} fontSize={14.5} fontWeight={600} fill="var(--text)" fontFamily="Barlow">RaceRoom · Durable Object</text>
-        {["authoritative start time", "validates every pit call", "broadcasts calls", "alarm at the flag: scores all"].map((t, i) => <text key={t} x={288} y={86 + i * 19} fontSize={12.5} fill="var(--dim)" fontFamily="Barlow">{t}</text>)}
+        <text x={288} y={62} fontSize={14.5} fontWeight={600} fill="var(--text)" fontFamily="Saira">RaceRoom · Durable Object</text>
+        {["authoritative start time", "validates every pit call", "broadcasts calls", "alarm at the flag: scores all"].map((t, i) => <text key={t} x={288} y={86 + i * 19} fontSize={12.5} fill="var(--dim)" fontFamily="Saira">{t}</text>)}
         <rect x={610} y={64} width={140} height={70} rx={2} fill="var(--s1)" stroke="var(--line-2)" />
-        <text x={626} y={92} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Barlow">D1</text>
-        <text x={626} y={112} fontSize={12} fill="var(--dim)" fontFamily="Barlow">results · leaderboard</text>
+        <text x={626} y={92} fontSize={14} fontWeight={600} fill="var(--text)" fontFamily="Saira">D1</text>
+        <text x={626} y={112} fontSize={12} fill="var(--dim)" fontFamily="Saira">results · leaderboard</text>
         {[0, 1, 2].map((i) => <path key={i} d={`M160,${37 + i * 60} C215,${37 + i * 60} 215,99 268,99`} fill="none" stroke="var(--dim)" strokeWidth={1.2} markerEnd="url(#sb)" />)}
-        <text x={190} y={12} fontSize={11.5} fill="var(--dim)" fontFamily="Barlow">WebSocket</text>
+        <text x={190} y={12} fontSize={11.5} fill="var(--dim)" fontFamily="Saira">WebSocket</text>
         <path d="M510,99 L608,99" fill="none" stroke="var(--dim)" strokeWidth={1.2} markerEnd="url(#sb)" />
       </svg>
     </figure>
@@ -387,7 +387,7 @@ const STORY_CSS = `
 .chapters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 96px; max-width: 820px; padding-bottom: 40px; min-width: 0; }
 .chapter, .fig { min-width: 0; }
 .chapter { scroll-margin-top: 90px; }
-.ch-n { color: var(--you); font-family: var(--display); font-weight: 800; font-size: 22px; margin-bottom: 6px; }
+.ch-n { color: var(--you); font-family: var(--display); font-stretch: var(--cond); font-weight: 800; font-size: 22px; margin-bottom: 6px; }
 .chapter .prose { max-width: none; }
 .chapter .prose a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .chapter .prose .info { margin-left: 6px; position: relative; top: -1px; }

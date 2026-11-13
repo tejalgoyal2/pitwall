@@ -34,8 +34,8 @@ function Reliability({ bins, color = "var(--ai)" }: { bins: [number | null, numb
       <line x1={x(0)} y1={s(0)} x2={x(max)} y2={s(max)} stroke="var(--dim)" strokeDasharray="3 3" />
       <polyline points={pts.map((b) => `${x(b[0])},${s(b[1])}`).join(" ")} fill="none" stroke={color} strokeWidth={2} />
       {pts.map((b, i) => <circle key={i} cx={x(b[0])} cy={s(b[1])} r={2 + Math.log10(b[2])} fill={color}><title>{`predicted ${pct(b[0], 1)} · observed ${pct(b[1], 1)} · n=${b[2]}`}</title></circle>)}
-      <text x={12} y={206} fontSize={8} fill="var(--dim)" fontFamily="Barlow">predicted →</text>
-      <text x={14} y={20} fontSize={8} fill="var(--dim)" fontFamily="Barlow">observed</text>
+      <text x={12} y={206} fontSize={8} fill="var(--dim)" fontFamily="Saira">predicted →</text>
+      <text x={14} y={20} fontSize={8} fill="var(--dim)" fontFamily="Saira">observed</text>
     </svg>
   );
 }
@@ -269,17 +269,17 @@ const LAB_CSS = `
 .lab-defs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 30px 0 0; border-top: 3px solid var(--text); }
 .lab-defs > div { padding: 14px 18px 14px 0; }
 .lab-defs > div + div { padding-left: 18px; border-left: 1px solid var(--line-2); }
-.lab-defs dt { font-family: var(--display); font-weight: 700; font-size: 22px; display: flex; gap: 8px; align-items: center; }
+.lab-defs dt { font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 22px; display: flex; gap: 8px; align-items: center; }
 .lab-defs dd { margin: 2px 0 0; color: var(--muted); }
 .b1lab { margin-top: 56px; scroll-margin-top: 80px; }
 .b1lab-h { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: end; margin-bottom: 22px; }
 .b1lab-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .arch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.arch > span { display: grid; padding: 8px 10px; border: 1.5px solid var(--text); font-family: var(--display); font-weight: 700; font-size: 18px; line-height: 1.1; }
+.arch > span { display: grid; padding: 8px 10px; border: 1.5px solid var(--text); font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 18px; line-height: 1.1; }
 .arch > span small { font-family: var(--ui); font-weight: 400; font-size: 12.5px; color: var(--muted); }
 .arch > span.two { background: var(--board); color: var(--board-ink); border-color: var(--board); }
-.arch > span.two small { color: #b9b4aa; margin-bottom: 4px; }
-.arch i { font-style: normal; font-family: var(--display); font-weight: 700; font-size: 20px; }
+.arch > span.two small { color: #aab0ba; margin-bottom: 4px; }
+.arch i { font-style: normal; font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 20px; }
 @media (max-width: 1100px) { .b1lab-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 760px) { .lab-defs, .b1lab-h, .b1lab-grid { grid-template-columns: 1fr; } .lab-defs > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line-2); } }
 `;

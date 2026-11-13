@@ -184,7 +184,7 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
           <div className="display" style={{ fontSize: 32, lineHeight: 1, marginTop: 2, textTransform: "uppercase" }}>{pack.name.replace(" Grand Prix", " GP")} <span className="dim" style={{ fontWeight: 500 }}>{pack.year}</span></div>
         </div>
         <div className="pw-lap">
-          <span className="dim" style={{ fontSize: 15, fontFamily: "var(--display)", fontWeight: 600, textTransform: "uppercase" }}>Lap</span>
+          <span className="dim" style={{ fontSize: 15, fontFamily: "var(--display)", fontStretch: "var(--cond)", fontWeight: 600, textTransform: "uppercase" }}>Lap</span>
           <span className="num" style={{ fontSize: 48, lineHeight: 0.9 }}>{lap}</span>
           <span className="muted">/ {pack.laps}</span>
         </div>
@@ -265,7 +265,7 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
                       )}
                     </div>
                   </>
-                ) : <div className="plate fcb-v" style={{ color: "#9a958b" }}>{done < 1 ? "Lights out soon" : "Chequered flag"}</div>}
+                ) : <div className="plate fcb-v" style={{ color: "#7d838d" }}>{done < 1 ? "Lights out soon" : "Chequered flag"}</div>}
               </div>
               {cur && (
                 <div className="fc-side">
@@ -284,7 +284,7 @@ function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
 
             <div style={{ padding: "4px 20px 18px", display: "grid", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontFamily: "var(--display)", fontSize: 17, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".03em", display: "flex", gap: 8, alignItems: "center" }}>Pit chance, lap by lap
+                <span style={{ fontFamily: "var(--display)", fontStretch: "var(--cond)", fontSize: 17, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".03em", display: "flex", gap: 8, alignItems: "center" }}>Pit chance, lap by lap
                   <Info>Each bar is the learned model's pit probability for {car.code} on that lap. Solid bars crossed the AI's threshold. Black ticks along the bottom are the team's real stops.</Info>
                 </span>
                 <span style={{ display: "flex", gap: 14 }}>
@@ -378,7 +378,7 @@ export function Scrubber({ pack, p, onSeek, stops = [], fired = [], aiStops = []
     <div className="pw-scrub" ref={ref} role="slider" aria-label="Race progress" aria-valuemin={0} aria-valuemax={N} aria-valuenow={Math.floor(p)}
       onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); seek(e); }} onPointerMove={(e) => e.buttons && seek(e)} style={{ cursor: onSeek ? "pointer" : "default" }}>
       {pack.status.split("").map((s, i) => s !== "G" && <div key={i} style={{ position: "absolute", left: `${(i / N) * 100}%`, width: `${100 / N}%`, top: 0, bottom: 0, background: s === "R" ? "var(--red)" : "var(--flag)", opacity: s === "V" ? 0.45 : 0.9 }} />)}
-      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(p / N) * 100}%`, background: "var(--s3)", opacity: 0.6 }} />
+      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(p / N) * 100}%`, background: "rgba(255,255,255,.07)" }} />
       {stops.map((l) => <div key={`s${l}`} title={`Real stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, bottom: 1, width: 3, height: 8, borderRadius: 1, background: "var(--real)" }} />)}
       {fired.map((l) => <div key={`f${l}`} title={`AI would box, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, top: 1, width: 3, height: 8, borderRadius: 1, background: "var(--ai)" }} />)}
       {aiStops.map((l) => <div key={`a${l}`} title={`AI stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, top: 1, width: 3, height: 8, borderRadius: 1, background: "var(--ai)" }} />)}
@@ -400,11 +400,11 @@ const WATCH_CSS = `
 .fc-stats { display: flex; gap: 26px; margin-left: auto; flex-wrap: wrap; }
 .fc-verdict { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 16px; padding: 16px 18px; align-items: start; }
 .fc-board { padding: 14px 16px; display: grid; gap: 6px; }
-.fcb-k { font-family: var(--display); font-weight: 600; font-size: 15px; letter-spacing: .05em; text-transform: uppercase; color: #9a958b; display: flex; gap: 8px; align-items: center; }
-.fcb-k .info, .fcb-row .info { border-color: #6d6961; color: #9a958b; }
+.fcb-k { font-family: var(--display); font-stretch: var(--cond); font-weight: 600; font-size: 15px; letter-spacing: .05em; text-transform: uppercase; color: #7d838d; display: flex; gap: 8px; align-items: center; }
+.fcb-k .info, .fcb-row .info { border-color: #555b65; color: #7d838d; }
 .fcb-v { font-size: clamp(34px, 3.6vw, 50px); }
-.fcb-why { color: #cfcac0; font-size: 15px; max-width: 560px; }
-.fcb-row { display: flex; gap: 20px; flex-wrap: wrap; color: #9a958b; font-size: 14.5px; margin-top: 4px; padding-top: 8px; border-top: 1px solid #2c2c2c; align-items: center; }
+.fcb-why { color: #c3c8d0; font-size: 15px; max-width: 560px; }
+.fcb-row { display: flex; gap: 20px; flex-wrap: wrap; color: #7d838d; font-size: 14.5px; margin-top: 4px; padding-top: 8px; border-top: 1px solid #262a31; align-items: center; }
 .fcb-row span { display: inline-flex; gap: 6px; align-items: baseline; }
 .fcb-row b { color: var(--board-ink); font-size: 19px; }
 .fc-side { display: grid; gap: 10px; justify-items: end; }
@@ -418,13 +418,13 @@ const WATCH_CSS = `
 .feed-filters .chip.on { color: var(--bg); background: var(--text); border-color: var(--text); }
 .feed-list { flex: 1; padding: 10px 14px; display: grid; gap: 8px; align-content: start; min-height: 160px; }
 .radio.eng { border-left-color: var(--purple); }
-.radio .q { font-family: var(--display); font-weight: 600; font-size: 19px; color: var(--text); margin-bottom: 6px; line-height: 1.2; }
+.radio .q { font-family: var(--display); font-stretch: var(--cond); font-weight: 600; font-size: 19px; color: var(--text); margin-bottom: 6px; line-height: 1.2; }
 .radio .answer { font-size: 15.5px; line-height: 1.55; color: var(--text); margin-top: 6px; }
 .steps { margin-top: 10px; }
 .steps summary { cursor: pointer; font-size: 13.5px; color: var(--dim); }
 .steps ol { list-style: none; margin: 8px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-2); display: grid; gap: 5px; }
 .steps li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; font-size: 13.5px; align-items: baseline; }
-.steps li .sn { font-family: var(--display); font-weight: 600; color: var(--muted); white-space: nowrap; }
+.steps li .sn { font-family: var(--display); font-stretch: var(--cond); font-weight: 600; color: var(--muted); white-space: nowrap; }
 .steps li.tool .sn { color: var(--ai); }
 .steps li .ss { color: var(--dim); min-width: 0; }
 .steps li .sm { color: var(--dim); font-size: 12.5px; }

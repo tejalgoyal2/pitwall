@@ -20,27 +20,25 @@ export default function Races() {
         {idx.data.length} races rebuilt from OpenF1 timing data. Watch a replay with the AI calling pit stops, or play it yourself.
         <Info title="Which races are in the test set?">The {Math.max(...years)} season is held out: the AI never trained on those races, so it's the fairest place to judge it. Earlier seasons were used for training.</Info>
       </p>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", marginTop: 28 }}>
+      <div className="cal">
         {list.map((r) => (
-          <div key={r.id} className="panel rcard">
-            <Link to={`/watch/${r.id}`} className="rc-map" aria-label={`Watch ${r.name}`}><TrackThumb track={r.track} color="var(--text)" size={88} /></Link>
-            <div style={{ minWidth: 0 }}>
-              <div className="dim" style={{ fontSize: 14 }}>Round {r.round} · {new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · {r.laps} laps</div>
-              <div className="display" style={{ fontSize: 24, lineHeight: 1.1, marginTop: 3, textTransform: "uppercase" }}>{r.name.replace(" Grand Prix", "")}</div>
-              <div className="muted" style={{ fontSize: 13, marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                {r.winner && <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><span style={{ width: 4, height: 16, background: r.winner.color }} />{r.winner.code} won</span>}
-                {r.stops != null && <span className="dim">· {r.stops.toFixed(1)} stops avg</span>}
-              </div>
-              <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                {r.sc > 0 && <span className="tag amber" style={{ height: 22, fontSize: 11.5 }}>Safety car</span>}
-                {r.vsc > 0 && <span className="tag amber" style={{ height: 22, fontSize: 11.5 }}>VSC</span>}
-                {r.red && <span className="tag red" style={{ height: 22, fontSize: 11.5 }}>Red flag</span>}
-                {r.wet && <span className="tag" style={{ height: 22, fontSize: 11.5 }}><Tyre c="I" /> Wet</span>}
-              </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-                <Link to={`/watch/${r.id}`} className="btn ghost sm">Watch</Link>
-                <Link to={`/play?race=${r.id}`} className="btn you sm">Play</Link>
-              </div>
+          <div key={r.id} className="cal-row">
+            <span className="cal-rd" aria-label={`Round ${r.round}`}>{String(r.round).padStart(2, "0")}</span>
+            <Link to={`/watch/${r.id}`} className="cal-map" aria-label={`Watch ${r.name}`}><TrackThumb track={r.track} color="var(--text)" size={64} /></Link>
+            <div className="cal-main">
+              <Link to={`/watch/${r.id}`} className="cal-name">{r.name.replace(" Grand Prix", "")}</Link>
+              <div className="cal-meta">{new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · {r.laps} laps{r.stops != null && <> · {r.stops.toFixed(1)} stops avg</>}</div>
+            </div>
+            <div className="cal-win">{r.winner && <><i style={{ background: r.winner.color }} /><b>{r.winner.code}</b><span>won</span></>}</div>
+            <div className="cal-tags">
+              {r.sc > 0 && <span className="tag amber">SC</span>}
+              {r.vsc > 0 && <span className="tag amber">VSC</span>}
+              {r.red && <span className="tag red">Red</span>}
+              {r.wet && <Tyre c="I" title="Wet running" />}
+            </div>
+            <div className="cal-go">
+              <Link to={`/watch/${r.id}`} className="btn ghost sm">Watch</Link>
+              <Link to={`/play?race=${r.id}`} className="btn you sm">Play</Link>
             </div>
           </div>
         ))}
@@ -50,7 +48,29 @@ export default function Races() {
 }
 
 const CSS = `
-.rcard { padding: 18px; display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 18px; transition: border-color .2s, transform .2s var(--ease); }
-.rcard:hover { border-color: var(--text); }
-.rc-map { display: grid; place-items: center; aspect-ratio: 1; }
+.cal { margin-top: 34px; border-top: 1px solid var(--line-2); }
+.cal-row { position: relative; display: grid; grid-template-columns: 96px 76px minmax(0, 1fr) 110px 150px auto; gap: 20px; align-items: center; padding: 16px 8px; border-bottom: 1px solid var(--line); transition: background .15s; }
+.cal-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--you); transform: scaleY(0); transition: transform .2s var(--ease); }
+.cal-row:hover { background: var(--s1); }
+.cal-row:hover::before { transform: scaleY(1); }
+.cal-rd { font-family: var(--display); font-stretch: var(--wide); font-weight: 800; font-size: 46px; line-height: 1; color: transparent; -webkit-text-stroke: 1.2px var(--line-3); font-variant-numeric: tabular-nums; }
+.cal-row:hover .cal-rd { -webkit-text-stroke-color: var(--you); }
+.cal-map { display: grid; place-items: center; opacity: .85; }
+.cal-name { font-family: var(--display); font-stretch: var(--wide); font-weight: 800; font-size: 26px; line-height: 1.05; text-transform: uppercase; letter-spacing: -.01em; }
+.cal-name:hover { color: var(--you); }
+.cal-meta { color: var(--dim); font-size: 14px; margin-top: 4px; }
+.cal-win { display: flex; align-items: center; gap: 8px; }
+.cal-win i { width: 4px; height: 22px; }
+.cal-win b { font-family: var(--display); font-stretch: var(--cond); font-weight: 800; font-size: 19px; letter-spacing: .05em; }
+.cal-win span { color: var(--dim); font-size: 13px; }
+.cal-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cal-go { display: flex; gap: 8px; }
+@media (max-width: 900px) {
+  .cal-row { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 4px; }
+  .cal-rd { font-size: 30px; }
+  .cal-map, .cal-tags { display: none; }
+  .cal-name { font-size: 20px; }
+  .cal-win { grid-column: 2; grid-row: 2; }
+  .cal-go { grid-column: 2 / -1; grid-row: 3; }
+}
 `;

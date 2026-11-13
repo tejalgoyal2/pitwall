@@ -145,7 +145,7 @@ function loadKit() {
 /** Fonts for the numbers and the model itself; await before buildCar. */
 export async function carFonts() {
   await Promise.all([
-    document.fonts.load("800 100px 'Barlow Condensed'").catch(() => undefined),
+    document.fonts.load("800 100px 'Saira'").catch(() => undefined),
     loadKit(),
   ]);
 }
@@ -203,7 +203,7 @@ function numberTexture(n: number, color: string, edge: string) {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
   const g = c.getContext("2d")!;
-  g.font = "800 200px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  g.font = "800 200px 'Saira', 'Arial Narrow', sans-serif";
   g.textAlign = "center"; g.textBaseline = "middle";
   g.lineJoin = "round"; g.lineWidth = 12; g.strokeStyle = edge;
   g.strokeText(String(n), 128, 140);
@@ -266,15 +266,15 @@ function tyreMaterial(color: string) {
     c.width = 2048; c.height = 96;
     const g = c.getContext("2d")!;
     g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height);
-    g.font = "800 64px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    g.font = "800 64px 'Saira', 'Arial Narrow', sans-serif";
     g.textAlign = "center"; g.textBaseline = "middle";
     g.fillStyle = "#fff";
     // two marks per side, each followed by the compound, like a real sidewall
     for (let i = 0; i < 2; i++) {
       const x0 = i * 1024;
-      g.font = "800 70px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+      g.font = "800 70px 'Saira', 'Arial Narrow', sans-serif";
       g.fillText("PIT WALL", x0 + 300, 52);
-      g.font = "700 50px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+      g.font = "700 50px 'Saira', 'Arial Narrow', sans-serif";
       if (word) g.fillText(word, x0 + 700, 52);
     }
     tex = new THREE.CanvasTexture(c);

@@ -4,6 +4,7 @@ import { Info, TrackMap, TrackThumb, Tyre } from "../components";
 import { Hero, HERO } from "../hero/Hero";
 import { Box1Chart, BOX1_CSS, loadBox1 } from "../box1view";
 import { CarStage } from "../hero/CarStage";
+import { COMPOUND_COLOR, type Car } from "../../shared/types";
 
 /** Kept for pages that still mark sections with .reveal (now a no-op: no scroll animations). */
 export function useReveal() {
@@ -64,6 +65,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <Showroom />
 
       {/* ---------------------------------------------------------- BOX-1 */}
       <section className="section">
@@ -186,6 +189,51 @@ export default function Home() {
   );
 }
 
+/** The current grid, one car at a time, on a showroom floor. Cycles until you pick a team. */
+function Showroom() {
+  const idx = useAsync(loadIndex, []);
+  const last = useMemo(() => [...(idx.data ?? [])].sort((a, b) => b.date.localeCompare(a.date))[0], [idx.data]);
+  const pack = useAsync(() => (last ? loadPack(last.id) : Promise.resolve(null)), [last?.id]);
+  const teams = useMemo(() => {
+    const m = new Map<string, Car[]>();
+    for (const c of pack.data?.cars ?? []) m.set(c.team, [...(m.get(c.team) ?? []), c]);
+    return [...m.values()].map((cs) => cs.sort((a, b) => (a.result.pos ?? 99) - (b.result.pos ?? 99))[0]).sort((a, b) => (a.result.pos ?? 99) - (b.result.pos ?? 99));
+  }, [pack.data]);
+  const [i, setI] = useState(0);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (held || teams.length < 2) return;
+    const t = setInterval(() => setI((k) => (k + 1) % teams.length), 6500);
+    return () => clearInterval(t);
+  }, [held, teams.length]);
+  const car = teams[i % Math.max(1, teams.length)];
+  if (!car || !last) return <section className="show" style={{ minHeight: 560 }} />;
+  return (
+    <section className="show">
+      <div className="show-num" aria-hidden key={car.n} style={{ ["--c" as any]: car.color }}>{car.n}</div>
+      <CarStage className="show-stage" reflect height="min(76vh, 700px)" cars={[{ spec: { team: car.team, color: car.color, year: last.year, number: car.n, tyre: COMPOUND_COLOR.S } }]} />
+      <div className="wrap show-ui">
+        <div className="show-copy">
+          <h2 className="h2">The {last.year} grid, in the garage.</h2>
+          <p className="muted">One car modelled in Blender from a script, painted live in your browser for every team. Drag to walk round it.</p>
+        </div>
+        <div className="show-id" key={car.code}>
+          <i style={{ background: car.color }} />
+          <div><b>{car.team}</b><span>{car.name}</span></div>
+          <Link to="/garage" className="link">Open the garage</Link>
+        </div>
+        <div className="show-teams" role="tablist" aria-label="Team">
+          {teams.map((t, k) => (
+            <button key={t.team} role="tab" aria-selected={k === i} className={k === i ? "on" : ""} style={{ ["--c" as any]: t.color }} onClick={() => { setI(k); setHeld(true); }} title={t.team}>
+              <i />{t.team.replace(" F1 Team", "").replace("Racing Bulls", "RB").replace("Red Bull Racing", "Red Bull").replace("Aston Martin", "Aston")}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function StaticMap({ pack }: { pack: any }) {
   const t = (pack.cars.find((c: any) => c.code === "LEC").x[HERO.lap - 1] ?? 0) - 30;
   return (
@@ -225,7 +273,7 @@ function MiniTower() {
 function MiniBoard() {
   return (
     <div className="board" style={{ padding: "10px 14px", display: "grid", gap: 2, width: 150 }}>
-      <span className="plate" style={{ fontSize: 22 }}>P4 <span style={{ color: "#9a958b" }}>+1.2</span></span>
+      <span className="plate" style={{ fontSize: 22 }}>P4 <span style={{ color: "#7d838d" }}>+1.2</span></span>
       <span className="plate y" style={{ fontSize: 34 }}>BOX</span>
     </div>
   );
@@ -245,6 +293,32 @@ function MiniBars() {
 }
 
 const HOME_CSS = `
+.show { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); background: radial-gradient(120% 70% at 50% 0%, #15181d 0%, var(--bg) 60%); }
+.show-num { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); font-family: var(--display); font-stretch: var(--wide); font-weight: 800; font-size: clamp(220px, 36vw, 520px); line-height: .8; letter-spacing: -.04em; color: transparent; -webkit-text-stroke: 2px var(--c); opacity: .75; pointer-events: none; animation: showIn .8s var(--ease) both; white-space: nowrap; }
+@keyframes showIn { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: .75; transform: translateX(-50%); } }
+.show-stage { position: relative; z-index: 1; cursor: grab; }
+.show-ui { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; padding-top: 56px; padding-bottom: 28px; }
+.show-ui > * { pointer-events: auto; }
+.show-copy { max-width: 420px; }
+.show-copy .h2 { font-size: clamp(30px, 3.2vw, 46px); }
+.show-copy p { margin: 0; font-size: 16.5px; line-height: 1.55; }
+.show-id { grid-column: 2; grid-row: 1; display: flex; gap: 12px; align-items: center; align-self: start; animation: fadeIn .5s ease-out both; }
+.show-id i { width: 5px; height: 44px; }
+.show-id b { display: block; font-family: var(--display); font-stretch: var(--wide); font-weight: 800; font-size: 22px; text-transform: uppercase; line-height: 1.05; }
+.show-id span { color: var(--muted); font-size: 14.5px; }
+.show-id .link { margin-left: 16px; font-size: 15px; }
+.show-teams { grid-column: 1 / -1; grid-row: 3; display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.show-teams button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--line); background: rgba(10, 11, 13, .6); color: var(--muted); cursor: pointer; font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; transition: color .15s, border-color .15s, background .15s; }
+.show-teams button i { width: 3px; height: 14px; background: var(--c); }
+.show-teams button:hover { color: var(--text); border-color: var(--line-3); }
+.show-teams button.on { color: var(--bg); background: var(--text); border-color: var(--text); }
+@media (max-width: 899px) {
+  .show-ui { position: relative; grid-template-columns: 1fr; padding-top: 0; margin-top: -40px; }
+  .show-id { grid-column: 1; grid-row: 2; margin: 14px 0 18px; }
+  .show-teams { justify-content: flex-start; }
+  .show-num { top: 4%; }
+  .show-stage { height: 56vh !important; min-height: 340px; }
+}
 .hero-h { font-size: clamp(76px, 10.5vw, 168px); }
 .hero-facts { margin-top: 34px; padding-top: 14px; border-top: 1px solid var(--line-2); color: var(--muted); font-size: 15.5px; max-width: 470px; }
 .split-h { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: end; }
@@ -253,10 +327,10 @@ const HOME_CSS = `
 .split-h .lead .info { margin-left: 6px; position: relative; top: -2px; }
 .classif { margin-top: 30px; border-top: 3px solid var(--text); }
 .classif table.t th { border-bottom-width: 1px; }
-.pos-n { font-family: var(--display); font-weight: 800; font-size: 22px; }
-.cl-name { font-family: var(--display); font-weight: 700; font-size: 20px; line-height: 1.15; }
+.pos-n { font-family: var(--display); font-stretch: var(--cond); font-weight: 800; font-size: 22px; }
+.cl-name { font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 20px; line-height: 1.15; }
 .cl-note { color: var(--muted); font-size: 14.5px; max-width: 58ch; }
-.cl-big { font-family: var(--display); font-weight: 700; font-size: 24px; }
+.cl-big { font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 24px; }
 .duo-in { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 24px; align-items: center; border-top: 3px solid var(--text); padding-top: 28px; }
 .duo-list { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 15.5px; color: var(--muted); line-height: 1.5; }
 .duo-list li { padding-left: 16px; border-left: 3px solid var(--line-2); }
@@ -266,17 +340,17 @@ const HOME_CSS = `
 .ways { margin-top: 26px; border-top: 3px solid var(--text); }
 .way { display: grid; grid-template-columns: 220px minmax(0, 1fr) 230px 40px; gap: 28px; align-items: center; padding: 22px 4px; border-bottom: 1px solid var(--line-2); transition: background .15s; }
 .way:hover { background: var(--s1); }
-.way-t { font-family: var(--display); font-weight: 800; font-size: 44px; line-height: 1; text-transform: uppercase; }
+.way-t { font-family: var(--display); font-stretch: var(--cond); font-weight: 800; font-size: 44px; line-height: 1; text-transform: uppercase; }
 .way-b { color: var(--muted); font-size: 17px; max-width: 52ch; }
 .way-art { display: flex; justify-content: center; }
-.way-go { font-family: var(--display); font-size: 30px; font-weight: 700; transition: transform .2s var(--ease); }
+.way-go { font-family: var(--display); font-stretch: var(--cond); font-size: 30px; font-weight: 700; transition: transform .2s var(--ease); }
 .way:hover .way-go { transform: translateX(6px); }
 .rlist { margin-top: 22px; border-top: 3px solid var(--text); }
 .rrow { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr) 80px 180px auto; gap: 16px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); }
-.rr-round { font-family: var(--display); font-weight: 700; font-size: 17px; }
-.rr-name { font-family: var(--display); font-weight: 700; font-size: 22px; }
+.rr-round { font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 17px; }
+.rr-name { font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 22px; }
 .rr-name:hover { color: var(--you); }
-.rr-win { display: flex; align-items: center; gap: 6px; font-family: var(--display); font-weight: 700; font-size: 17px; }
+.rr-win { display: flex; align-items: center; gap: 6px; font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 17px; }
 .rr-win i { width: 4px; height: 18px; display: inline-block; }
 .rr-tags { display: flex; gap: 6px; align-items: center; }
 .rr-go { display: flex; gap: 6px; }

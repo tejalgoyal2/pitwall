@@ -112,7 +112,7 @@ export default function Garage() {
 const GARAGE_CSS = `
 .g-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
 .g-teams { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 26px; padding-top: 14px; border-top: 3px solid var(--text); }
-.g-team { display: inline-flex; gap: 8px; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--s1); border-radius: 2px; cursor: pointer; font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: .02em; color: var(--text); transition: border-color .15s, background .15s; }
+.g-team { display: inline-flex; gap: 8px; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--s1); border-radius: 2px; cursor: pointer; font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 16px; letter-spacing: .02em; color: var(--text); transition: border-color .15s, background .15s; }
 .g-team i { width: 10px; height: 10px; border-radius: 50%; background: var(--team); }
 .g-team:hover { border-color: var(--text); }
 .g-team.on { background: var(--text); color: var(--bg); border-color: var(--text); }
@@ -120,7 +120,7 @@ const GARAGE_CSS = `
 .g-stage .car-stage { cursor: grab; }
 .g-stage .car-stage:active { cursor: grabbing; }
 .g-card { position: absolute; left: 0; top: 18px; max-width: 320px; pointer-events: none; }
-.g-num { font-family: var(--display); font-weight: 800; font-size: clamp(64px, 9vw, 120px); line-height: .85; letter-spacing: -.01em; }
+.g-num { font-family: var(--display); font-stretch: var(--cond); font-weight: 800; font-size: clamp(64px, 9vw, 120px); line-height: .85; letter-spacing: -.01em; }
 .g-ctl { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-end; padding: 16px 0; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
 .g-lbl { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; display: flex; gap: 6px; align-items: center; }
 .g-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 30px; }

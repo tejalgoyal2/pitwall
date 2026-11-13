@@ -33,7 +33,7 @@ export interface HeroOptions {
 }
 
 /** Must match --paper in styles.css: the scene has no background of its own. */
-const PAPER = "#efede8";
+const PAPER = "#0a0b0d"; // the page: markers punch a ring of it around each dot
 
 // ---------------------------------------------------------------- timing (s)
 const T_SWING = [3.2, 5.4] as const;
@@ -127,24 +127,24 @@ void main(){
   float a = abs(vLat);
   float aa = fwidth(vLat);
   // ---- illustrated circuit: flat asphalt, white lines, kerbs, an ink edge
-  vec3 asphalt = L(vec3(0.56, 0.565, 0.58));
+  vec3 asphalt = L(vec3(0.15, 0.155, 0.17));
   float line = smoothstep(uHalf - 0.5 - aa, uHalf - 0.5, a) * (1. - smoothstep(uHalf - 0.15, uHalf - 0.15 + aa, a));
-  vec3 col = mix(asphalt, L(vec3(0.97)), line);
+  vec3 col = mix(asphalt, L(vec3(0.9)), line);
   // start / finish: a chequered band across the track
   float sf = step(mod(vDist + 3.0, uLen), 6.0);
   float chk = step(0.5, fract(vDist / 1.5)) == step(0.5, fract((vLat + 20.0) / 1.5)) ? 1. : 0.;
-  col = mix(col, L(vec3(mix(0.1, 0.97, chk))), sf * (1. - line));
+  col = mix(col, L(vec3(mix(0.06, 0.92, chk))), sf * (1. - line));
   float kerbW = 1.5, outer = uHalf + kerbW;
   float alpha = 1.;
   if (a > uHalf) {
     float kerb = step(0.012, vCurv);
     float stripe = step(0.5, fract(vDist / 3.0));
-    vec3 k = mix(L(vec3(0.86, 0.2, 0.17)), L(vec3(0.97)), stripe);
+    vec3 k = mix(L(vec3(0.88, 0.05, 0.02)), L(vec3(0.92)), stripe);
     col = k;
     alpha = kerb * (1. - smoothstep(outer - aa, outer, a));
     // where there is no kerb, an ink edge line instead
     float ink = (1. - kerb) * (1. - smoothstep(uHalf + 0.18, uHalf + 0.18 + aa, a));
-    col = mix(col, L(vec3(0.12)), ink);
+    col = mix(col, L(vec3(0.42)), ink);
     alpha = max(alpha, ink);
   }
   // fade into the paper with distance, so there is never a horizon line
@@ -152,8 +152,8 @@ void main(){
   // ---- printed map: one ink ribbon, a paper-coloured core line
   float band = 1. - smoothstep(uHalf - aa, uHalf, a);
   float core = 1. - smoothstep(uPx * 0.6, uPx * 0.6 + aa, a);
-  vec3 mapc = mix(L(vec3(0.17, 0.17, 0.19)), L(vec3(0.94, 0.93, 0.9)), core * 0.85);
-  mapc = mix(mapc, L(vec3(0.87, 0.2, 0.17)), sf * band);
+  vec3 mapc = mix(L(vec3(0.86, 0.87, 0.9)), L(vec3(0.04, 0.045, 0.05)), core * 0.85);
+  mapc = mix(mapc, L(vec3(0.88, 0.05, 0.02)), sf * band);
   gl_FragColor = vec4(mix(col, mapc, uMap), mix(alpha, band, uMap));
   #include <colorspace_fragment>
 }`;
@@ -214,9 +214,9 @@ export function createHero(o: HeroOptions): HeroHandle {
   const effect = new OutlineEffect(renderer, { defaultThickness: 0.0026, defaultColor: [0.08, 0.075, 0.07], defaultAlpha: 0.9, defaultKeepAlive: true });
 
   const scene = new THREE.Scene();
-  studioEnv(renderer).then((t) => { scene.environment = t; scene.environmentIntensity = 0.6; });
+  studioEnv(renderer).then((t) => { scene.environment = t; scene.environmentIntensity = 1.0; });
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 30000);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c4, 0.8);
+  const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x1a1c20, 0.7);
   const key = new THREE.DirectionalLight(0xffffff, 2.2);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -231,7 +231,7 @@ export function createHero(o: HeroOptions): HeroHandle {
   const track = trackMesh(tr);
   track.renderOrder = 1;
   scene.add(track);
-  const catcherMat = new THREE.ShadowMaterial({ color: 0x3b2f22, opacity: 0.28, depthWrite: false });
+  const catcherMat = new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.6, depthWrite: false });
   catcherMat.userData.outlineParameters = { visible: false };
   const catcher = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), catcherMat);
   catcher.rotation.x = -Math.PI / 2; catcher.position.y = 0.02; catcher.receiveShadow = true; catcher.renderOrder = 2;

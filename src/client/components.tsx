@@ -10,11 +10,9 @@ import { fmtGap, Link, type TowerRow, useLocation } from "./lib";
 export function Logo({ size = 1 }: { size?: number }) {
   return (
     <Link to="/" className="logo" aria-label="Pit Wall home" style={{ transform: `scale(${size})`, transformOrigin: "left center" }}>
-      <svg className="logo-mark" viewBox="0 0 32 32" aria-hidden>
-        <rect x="1" y="1" width="30" height="30" rx="3" fill="var(--board)" />
-        <rect x="5" y="6" width="22" height="9" rx="1" fill="var(--flag)" />
-        <rect x="5" y="17" width="14" height="9" rx="1" fill="var(--board-ink)" />
-        <rect x="21" y="17" width="6" height="9" rx="1" fill="var(--you)" />
+      <svg className="logo-mark" viewBox="0 0 34 22" aria-hidden>
+        <path d="M8 0h26l-8 22H0z" fill="var(--you)" />
+        <path d="M13 6h12l-3.6 10H9.4z" fill="var(--bg)" />
       </svg>
       <span className="logo-word">Pit Wall</span>
     </Link>
@@ -186,7 +184,7 @@ export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "fo
   placed.sort((a, b) => Number(!!(a.c.focus || a.c.ghost)) - Number(!!(b.c.focus || b.c.ghost)));
   return (
     <svg viewBox={vb} style={{ width: "100%", height, display: "block", overflow: "visible" }} role="img" aria-label={`${pack.circuit} track map`}>
-      <path d={g.d} fill="none" stroke="#2b2b2e" strokeWidth={span / 34} strokeLinejoin="round" />
+      <path d={g.d} fill="none" stroke="#363b44" strokeWidth={span / 34} strokeLinejoin="round" />
       <path d={g.d} fill="none" stroke={sc ? "var(--flag)" : "var(--bg)"} strokeWidth={sc ? span / 160 : span / 420} strokeLinejoin="round" strokeDasharray={sc ? `${span / 60} ${span / 90}` : undefined} />
       <line x1={sx + Math.cos(ang) * span / 40} y1={sy + Math.sin(ang) * span / 40} x2={sx - Math.cos(ang) * span / 40} y2={sy - Math.sin(ang) * span / 40} stroke="var(--red)" strokeWidth={span / 150} />
       {placed.map(({ c, trail }) => {
@@ -217,7 +215,7 @@ export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "fo
               <g transform={`translate(${r * 1.6},${-r * 1.6})`}>
                 <rect x={0} y={-fs * 0.98} width={fs * (text.length * 0.62 + 0.95)} height={fs * 1.3} fill="var(--board)" />
                 <rect x={0} y={-fs * 0.98} width={fs * 0.22} height={fs * 1.3} fill={col} />
-                <text x={fs * 0.5} y={fs * 0.02} fontFamily="'Barlow Condensed', sans-serif" fontWeight={700} fontSize={fs} letterSpacing={fs * 0.03} fill={c.ghost === "you" ? "#ffb48a" : c.ghost === "ai" ? "#a9b9ff" : "#fff"}>{text}</text>
+                <text x={fs * 0.5} y={fs * 0.02} fontFamily="Saira, sans-serif" style={{ fontStretch: '78%' }} fontWeight={700} fontSize={fs} letterSpacing={fs * 0.03} fill={c.ghost === "you" ? "#ffb48a" : c.ghost === "ai" ? "#a9b9ff" : "#fff"}>{text}</text>
               </g>
             )}
           </g>
@@ -275,7 +273,7 @@ export function StintBar({ pack, ci, stops, color, label, height = 16, upTo }: {
   const N = pack.laps;
   return (
     <div style={{ display: "grid", gridTemplateColumns: label ? "64px 1fr" : "1fr", gap: 10, alignItems: "center" }}>
-      {label && <span style={{ fontFamily: "var(--display)", fontWeight: 700, color, fontSize: 16, letterSpacing: ".03em", textTransform: "uppercase" }}>{label}</span>}
+      {label && <span style={{ fontFamily: "var(--display)", fontStretch: "var(--cond)", fontWeight: 700, color, fontSize: 16, letterSpacing: ".03em", textTransform: "uppercase" }}>{label}</span>}
       <div style={{ position: "relative", height, background: "var(--s2)", overflow: "hidden", boxShadow: "inset 0 0 0 1px var(--line)" }}>
         {segs.map((s, i) => (
           <div key={i} title={`${COMPOUND_NAME[s.c]} laps ${s.from}–${s.to}`} style={{

@@ -32,13 +32,13 @@ function boxTexture(title: string, color: string) {
   const c = document.createElement("canvas");
   c.width = 512; c.height = 1720;
   const g = c.getContext("2d")!;
-  g.strokeStyle = "rgba(26,24,20,.75)";
+  g.strokeStyle = "rgba(243,244,246,.55)";
   g.lineWidth = 6;
   g.strokeRect(10, 10, 492, 1700);
   g.fillStyle = color;
   g.fillRect(10, 10, 492, 22);
-  g.fillStyle = "rgba(26,24,20,.75)";
-  g.font = "800 92px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  g.fillStyle = "rgba(243,244,246,.7)";
+  g.font = "800 92px 'Saira', 'Arial Narrow', sans-serif";
   g.textAlign = "center"; g.textBaseline = "middle";
   g.save(); g.translate(256, 110); g.rotate(Math.PI); g.fillText(title.toUpperCase().slice(0, 10), 0, 0); g.restore();
   // tyre-change marks
@@ -65,7 +65,7 @@ export async function createStage(o: StageOptions): Promise<StageHandle> {
   scene.environment = await studioEnv(renderer);
   scene.environmentIntensity = 1.0;
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8274, 0.55);
+  const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x16181c, 0.5);
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
@@ -74,7 +74,7 @@ export async function createStage(o: StageOptions): Promise<StageHandle> {
   const rim = new THREE.DirectionalLight(0xfff4e6, 1.1);
   rim.position.set(-6, 4, -5);
   scene.add(hemi, key, key.target, rim);
-  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: 0x3b2f22, opacity: 0.26, depthWrite: false }));
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.55, depthWrite: false }));
   catcher.material.userData.outlineParameters = { visible: false };
   catcher.rotation.x = -Math.PI / 2; catcher.receiveShadow = true;
   scene.add(catcher);
@@ -212,7 +212,7 @@ export async function createStage(o: StageOptions): Promise<StageHandle> {
     // look: blow the stage up to the whole viewport for close inspection (hidden panes don't animate)
     const look = async (y: number, p: number, d = 1) => {
       const st = canvas.parentElement as HTMLElement;
-      for (const [k, v] of Object.entries({ position: "fixed", left: "0", top: "0", height: "100vh", width: "100vw", "z-index": "9999", background: "#ECEAE4", opacity: "1", transition: "none" })) st.style.setProperty(k, v, "important");
+      for (const [k, v] of Object.entries({ position: "fixed", left: "0", top: "0", height: "100vh", width: "100vw", "z-index": "9999", background: "#0a0b0d", opacity: "1", transition: "none" })) st.style.setProperty(k, v, "important");
       document.documentElement.style.overflow = "hidden";
       await new Promise((r) => setTimeout(r, 300));
       shot(y, p, d);
