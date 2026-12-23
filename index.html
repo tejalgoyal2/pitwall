@@ -18,6 +18,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Geologica:wght,SHRP@300..900,100&display=swap" rel="stylesheet" />
+    <script>
+      // For a few seconds during a deploy, a server can answer a new file's address with this page instead. Then the site loads unstyled or not at all, so try again, three times at most.
+      (function () {
+        var tries = function (n) { try { if (n != null) sessionStorage.setItem("pw-retry", n); return +sessionStorage.getItem("pw-retry") || 0; } catch (e) { return 3; } };
+        var again = function () { var n = tries(); if (n < 3) { tries(n + 1); setTimeout(function () { location.reload(); }, 800 * (n + 1)); } };
+        addEventListener("vite:preloadError", again);
+        addEventListener("load", function () {
+          if (!getComputedStyle(document.documentElement).getPropertyValue("--bg")) return again();
+          // React draws a moment after "load", so give it time before calling the page empty.
+          setTimeout(function () { if (document.getElementById("root").firstChild) tries(0); else again(); }, 2500);
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

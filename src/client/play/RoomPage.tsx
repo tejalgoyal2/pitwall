@@ -94,5 +94,6 @@ const CSS = `
 .lob-crew { list-style: none; padding: 0; margin: 26px 0 0; display: flex; gap: 8px; flex-wrap: wrap; } .lob-crew li { display: grid; padding: 10px 18px 12px; border-radius: 14px; font-size: 14px; line-height: 1.35; min-width: 108px; } .lob-crew b { font-size: 18px; letter-spacing: -.02em; } .lob-crew .ai { background: var(--ai); color: #fff; } .lob-crew .empty { box-shadow: inset 0 0 0 1.5px var(--edge); }
 .lob-go { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 26px; } .lob-go input { box-shadow: none; width: 230px; } .lob-wait { font-weight: 600; font-size: 18px; }
 .lob-code { margin-top: 20px; font-weight: 520; } .lob-code button { border: 0; background: none; padding: 0 0 1px; cursor: pointer; font-weight: 720; letter-spacing: .09em; font-size: 18px; border-bottom: 2px solid var(--edge); }
+@media (min-width: 901px) and (max-width: 1320px) { .lob .lead { max-width: 33vw; } }
 @media (max-width: 900px) { .lob-in > div { max-width: none; } .lob-in { align-items: flex-start; padding-top: calc(var(--nav) + 12px); } .lob .lead { font-size: 16px; margin-top: 12px; } .lob-crew { margin-top: 16px; } .lob-crew li { padding: 7px 13px 9px; min-width: 0; } .lob-crew b { font-size: 16px; } .lob-go { margin-top: 16px; } .lob-code { margin-top: 12px; } }
 `;
