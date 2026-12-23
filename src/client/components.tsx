@@ -1,324 +1,181 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { Compound, RacePack } from "../shared/types";
 import { COMPOUND_COLOR, COMPOUND_NAME } from "../shared/types";
-import { progressAt } from "../shared/state";
 import { fmtGap, Link, type TowerRow, useLocation } from "./lib";
+import { inkOn } from "./three/livery";
+
+// ---------------------------------------------------------------- the room behind the nav
+let roomColour: string | null = null; const roomSubs = new Set<() => void>(), rooms: { colour: string | null }[] = [];
+function paintRoom() {
+  roomColour = rooms[rooms.length - 1]?.colour ?? null; const h = document.documentElement.style;
+  if (roomColour) { h.setProperty("--room", roomColour); h.setProperty("--on", inkOn(roomColour)); }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", roomColour ?? "#eceef4"); roomSubs.forEach((f) => f());
+}
+/** Floods the page's top section with a colour and lets the nav sit on it. The newest screen wins, whatever order React swaps them in. */
+export function useRoom(colour: string | null) {
+  const me = useRef({ colour }).current;
+  useLayoutEffect(() => { me.colour = colour; if (!rooms.includes(me)) rooms.push(me); paintRoom(); }, [colour, me]);
+  useLayoutEffect(() => () => { const i = rooms.indexOf(me); if (i >= 0) rooms.splice(i, 1); paintRoom(); }, [me]);
+}
 
 // ---------------------------------------------------------------- brand
-/** The mark is a pit board: the black board a team holds out to its driver, with one plate on it. */
-export function Logo({ size = 1 }: { size?: number }) {
+/** The mark is the decision: the track runs straight on, the pit lane breaks away and comes back. Together they make a P. */
+export function Logo() {
   return (
-    <Link to="/" className="logo" aria-label="Pit Wall home" style={{ transform: `scale(${size})`, transformOrigin: "left center" }}>
-      <svg className="logo-mark" viewBox="0 0 34 22" aria-hidden>
-        <path d="M8 0h26l-8 22H0z" fill="var(--you)" />
-        <path d="M13 6h12l-3.6 10H9.4z" fill="var(--bg)" />
-      </svg>
-      <span className="logo-word">Pit Wall</span>
+    <Link to="/" className="logo" aria-label="Pit Wall, home">
+      <svg viewBox="4 2 23 28" fill="none" strokeWidth="6" strokeLinejoin="round" aria-hidden><path d="M8 30V2" stroke="currentColor" /><path className="lane" d="M14.200 24.600 23.500 17.200V10.300L14.200 2.900" stroke="currentColor" /></svg>
+      Pit Wall
     </Link>
   );
 }
 
 export function Nav() {
-  const loc = useLocation();
-  const path = loc.split("?")[0];
-  const over = path === "/";
-  const [scrolled, setScrolled] = useState(false);
+  const path = useLocation().split("?")[0];
+  const colour = useSyncExternalStore((f) => { roomSubs.add(f); return () => roomSubs.delete(f); }, () => roomColour);
+  const [past, setPast] = useState(false), [stuck, setStuck] = useState(false), [open, setOpen] = useState(false);
   useEffect(() => {
-    const f = () => setScrolled(scrollY > 40);
-    f(); addEventListener("scroll", f, { passive: true });
-    return () => removeEventListener("scroll", f);
-  }, []);
-  const on = (p: string) => (path === p || (p !== "/" && path.startsWith(p)) ? "on" : "");
+    const f = () => { const r = document.querySelector("[data-room]"); setPast(!r || r.getBoundingClientRect().bottom < 60); setStuck(scrollY > 12); };
+    f(); addEventListener("scroll", f, { passive: true }); addEventListener("resize", f); return () => { removeEventListener("scroll", f); removeEventListener("resize", f); };
+  }, [path, colour]);
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => { if (!open) return; const f = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest(".nav")) setOpen(false); }; addEventListener("keydown", f); addEventListener("pointerdown", f); return () => { removeEventListener("keydown", f); removeEventListener("pointerdown", f); }; }, [open]);
+  const on = (...p: string[]) => (p.some((x) => path.startsWith(x)) ? "on" : "");
   return (
-    <nav className={`nav${over ? " over" : ""}${over && scrolled ? " solid" : ""}`}>
+    <header className={`nav${colour && !past ? ` over${stuck ? " stuck" : ""}` : ""}`}>
       <div className="wrap">
         <Logo />
-        <div className="links">
-          <Link to="/races" className={on("/races") || on("/watch")}>Races</Link>
+        <button className="nav-menu" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d={open ? "M5 5l14 14M19 5L5 19" : "M3 8h18M3 16h18"} /></svg>
+        </button>
+        <nav className={`nav-links${open ? " open" : ""}`} aria-label="Main">
+          <Link to="/races" className={on("/races", "/watch")}>Races</Link>
           <Link to="/garage" className={on("/garage")}>Garage</Link>
-          <Link to="/lab" className={on("/lab")}>Lab</Link>
-          <Link to="/story" className={`long ${on("/story")}`}>How it's built</Link>
-          <Link to="/play" className={`cta ${on("/play")}`}>Play</Link>
-        </div>
+          <Link to="/story" className={on("/story", "/how")}>How it works</Link>
+          <Link to="/lab" className={on("/lab")}>Results</Link>
+          <Link to="/play" className="cta">Play</Link>
+        </nav>
       </div>
-    </nav>
+    </header>
   );
 }
 
 export function Footer() {
   return (
     <footer className="footer">
-      <div className="wrap" style={{ display: "flex", gap: 32, flexWrap: "wrap", justifyContent: "space-between" }}>
-        <div style={{ maxWidth: 560 }}>
-          <Logo size={0.9} />
-          <div style={{ marginTop: 14, lineHeight: 1.6 }}>
-            Timing data from <a href="https://openf1.org" target="_blank" rel="noreferrer" style={{ color: "var(--muted)", textDecoration: "underline", textUnderlineOffset: 3 }}>OpenF1</a>. An unofficial fan project, not associated with the Formula 1 companies. F1 and related marks are trademarks of Formula One Licensing B.V. Team colours are used to tell cars apart; there are no team logos.
-          </div>
+      <div className="wrap">
+        <div>
+          <Logo />
+          <p style={{ maxWidth: 520 }}>Built by Tejal Goyal with timing data from <a href="https://openf1.org" target="_blank" rel="noreferrer">OpenF1</a>. An unofficial, non-commercial fan project, not associated with Formula 1, the teams or their sponsors. Their names and colours belong to them.</p>
         </div>
-        <div style={{ display: "grid", gap: 6, alignContent: "start" }}>
-          <Link to="/story" style={{ color: "var(--muted)" }}>How it's built</Link>
-          <Link to="/lab" style={{ color: "var(--muted)" }}>Evaluation</Link>
-          <Link to="/story#mcp" style={{ color: "var(--muted)" }}>MCP server</Link>
-          <span style={{ marginTop: 6 }}>Built by Tejal Goyal</span>
-        </div>
+        <nav aria-label="Use it"><Link to="/play">Play a race</Link><Link to="/play?with=friends">Play with friends</Link><Link to="/races">All races</Link><Link to="/garage">Garage</Link></nav>
+        <nav aria-label="Read about it"><Link to="/story">How it works</Link><Link to="/lab">Results and caveats</Link><Link to="/story#mcp">MCP server</Link></nav>
       </div>
     </footer>
   );
 }
 
 // ---------------------------------------------------------------- info tips
-/** A small "i" that explains a term on hover, focus or tap, so pages can stay short. */
-export function Info({ children, title, label = "What does this mean?" }: { children: React.ReactNode; title?: string; label?: string }) {
-  const btn = useRef<HTMLButtonElement>(null);
-  const tip = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const id = useId();
+/** A small "?" that explains a term on hover, focus or tap, so pages can stay short. */
+export function Info({ children, title, label }: { children: React.ReactNode; title?: string; label?: string }) {
+  const btn = useRef<HTMLButtonElement>(null), tip = useRef<HTMLDivElement>(null), id = useId();
+  const [open, setOpen] = useState(false), [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
-    const r = btn.current.getBoundingClientRect();
-    const w = Math.min(320, innerWidth - 24);
-    const h = tip.current?.offsetHeight ?? 80;
-    const left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2));
-    const below = r.bottom + 10 + h < innerHeight;
-    setPos({ left, top: below ? r.bottom + 10 : r.top - 10 - h });
+    const r = btn.current.getBoundingClientRect(), w = Math.min(330, innerWidth - 24), h = tip.current?.offsetHeight ?? 80;
+    setPos({ left: Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2)), top: r.bottom + 10 + h < innerHeight ? r.bottom + 10 : r.top - 10 - h });
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !btn.current?.contains(e.target as Node)) setOpen(false); };
-    const off = () => setOpen(false);
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !btn.current?.contains(e.target as Node)) setOpen(false); }, off = () => setOpen(false);
     addEventListener("pointerdown", close); addEventListener("keydown", close); addEventListener("scroll", off, { passive: true, capture: true });
     return () => { removeEventListener("pointerdown", close); removeEventListener("keydown", close); removeEventListener("scroll", off, { capture: true } as any); };
   }, [open]);
+  const mouse = (v: boolean) => (e: React.PointerEvent) => { if (e.pointerType === "mouse") setOpen(v); };
   return (
     <>
-      <button ref={btn} type="button" className="info" aria-label={label} aria-expanded={open} aria-describedby={open ? id : undefined}
-        onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>i</button>
-      {open && createPortal(
-        <div ref={tip} id={id} role="tooltip" className="tip" style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: Math.min(320, innerWidth - 24) }}>
-          {title && <div className="tip-t">{title}</div>}
-          {children}
-        </div>, document.body)}
+      <button ref={btn} type="button" className="info" aria-label={label ?? (title ? `About: ${title}` : "What does this mean?")} aria-expanded={open} aria-describedby={open ? id : undefined}
+        onPointerEnter={mouse(true)} onPointerLeave={mouse(false)} onBlur={() => setOpen(false)} onClick={(e) => { e.stopPropagation(); e.preventDefault(); setOpen((o) => ((e.nativeEvent as PointerEvent).pointerType === "mouse" ? true : !o)); }}>?</button>
+      {open && createPortal(<div ref={tip} id={id} role="tooltip" className="tip" style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: Math.min(330, innerWidth - 24) }}>{title && <div className="tip-t">{title}</div>}{children}</div>, btn.current?.closest("dialog") ?? document.body)}
     </>
   );
 }
 
-// ---------------------------------------------------------------- tyres
-export function Tyre({ c, lg, title }: { c: Compound | null | undefined; lg?: boolean; title?: string }) {
-  const cc = (c ?? "U") as Compound;
+// ---------------------------------------------------------------- sheet
+/** A native dialog. Focus, Escape and the backdrop come from the browser. */
+export function Sheet({ open, onClose, title, extra, children }: { open: boolean; onClose: () => void; title: string; extra?: React.ReactNode; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); document.documentElement.style.overflow = open ? "hidden" : ""; return () => { document.documentElement.style.overflow = ""; }; }, [open]);
   return (
-    <span className={`tyre${lg ? " lg" : ""}`} style={{ ["--c" as any]: COMPOUND_COLOR[cc] }} title={title ?? COMPOUND_NAME[cc]}>
-      <span>{cc === "U" ? "?" : cc}</span>
-    </span>
+    <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+      {open && <><div className="sheet-h"><h2 className="h3" style={{ fontSize: 24 }}>{title}</h2>{extra}<button className="x" aria-label="Close" onClick={onClose}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 5l14 14M19 5L5 19" /></svg></button></div><div className="sheet-b">{children}</div></>}
+    </dialog>
   );
 }
 
-export function CompoundPicker({ value, onChange, options = ["S", "M", "H", "I", "W"] as Compound[], disabled }: { value: Compound; onChange: (c: Compound) => void; options?: Compound[]; disabled?: boolean }) {
+// ---------------------------------------------------------------- tyres
+export function Tyre({ c, size, title }: { c: Compound | null | undefined; size?: "lg" | "xl"; title?: string }) {
+  const cc = (c ?? "U") as Compound;
+  return <span className={`tyre${size ? ` ${size}` : ""}`} style={{ ["--c" as any]: COMPOUND_COLOR[cc] }} title={title ?? COMPOUND_NAME[cc]}>{cc === "U" ? "?" : cc}</span>;
+}
+
+export function CompoundPicker({ value, onChange, options = ["S", "M", "H"] as Compound[], disabled }: { value: Compound; onChange: (c: Compound) => void; options?: Compound[]; disabled?: boolean }) {
   return (
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="radiogroup" aria-label="Tyre compound">
-      {options.map((c) => {
-        const on = value === c;
-        return (
-          <button key={c} role="radio" aria-checked={on} disabled={disabled} onClick={() => onChange(c)} title={`${COMPOUND_NAME[c]} · key ${["S", "M", "H", "I", "W"].indexOf(c) + 1}`}
-            style={{
-              display: "grid", justifyItems: "center", gap: 4, border: 0, background: on ? "var(--s1)" : "transparent", padding: "8px 8px 6px", borderRadius: 3, cursor: "pointer", minWidth: 60,
-              boxShadow: on ? "inset 0 0 0 2px var(--text)" : "inset 0 0 0 1px var(--line-2)", opacity: disabled ? 0.5 : 1, transition: "background .15s, box-shadow .15s",
-            }}>
-            <Tyre c={c} lg />
-            <span style={{ fontSize: 13.5, color: on ? "var(--text)" : "var(--muted)", fontWeight: on ? 600 : 500 }}>{COMPOUND_NAME[c]}</span>
-          </button>
-        );
-      })}
+    <div className="tyres" role="radiogroup" aria-label="Tyre type">
+      {options.map((c) => <button key={c} type="button" className="tyre-pick" role="radio" aria-checked={value === c} disabled={disabled} onClick={() => onChange(c)}><Tyre c={c} />{COMPOUND_NAME[c]}</button>)}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- track map
-interface TrackCar { key: string; ci: number; color: string; code: string; ghost?: "you" | "ai" | "friend"; gtext?: string; t: number; focus?: boolean }
-
-function useTrackGeometry(track: [number, number][]) {
-  return useMemo(() => {
-    const pts = track.length ? track : [[0, 0], [1000, 0]] as [number, number][];
-    const cum = [0];
-    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const total = cum[cum.length - 1] || 1;
-    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-    const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-    const at = (f: number): [number, number] => {
-      const d = ((f % 1) + 1) % 1 * total;
-      let lo = 0, hi = cum.length - 1;
-      while (lo < hi - 1) { const m = (lo + hi) >> 1; if (cum[m] <= d) lo = m; else hi = m; }
-      const seg = cum[hi] - cum[lo] || 1;
-      const u = (d - cum[lo]) / seg;
-      return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * u, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * u];
-    };
-    const d = "M" + pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("L") + "Z";
-    return { at, d, box };
-  }, [track]);
-}
-
-export function TrackMap({ pack, t, cars, status, height = 420, showLabels = "focus" }: {
-  pack: RacePack; t: number; cars: TrackCar[]; status?: string; height?: number | string; showLabels?: "all" | "focus" | "none";
-}) {
-  const g = useTrackGeometry(pack.track);
-  const pad = 70;
-  const vb = `${g.box.x - pad} ${g.box.y - pad} ${g.box.w + pad * 2} ${g.box.h + pad * 2}`;
-  const [sx, sy] = g.at(0);
-  const [sx2, sy2] = g.at(0.004);
-  const ang = Math.atan2(sy2 - sy, sx2 - sx) + Math.PI / 2;
-  const sc = status === "S" || status === "V";
-  const span = Math.max(g.box.w, g.box.h);
-  const dot = span / 75; // marker radius: ~ a 13px disc on a 500px map
-  const placed = cars.map((c) => {
-    const pr = progressAt(pack, c.ci, c.t);
-    if (pr.done && pr.lap < pack.laps && c.t > (pack.cars[c.ci].x[pr.lap - 1] ?? 0) + 20) return null;
-    const f = pr.done ? 0 : pr.frac;
-    const [x, y] = g.at(f);
-    const trail: [number, number][] = [];
-    for (let k = 0; k <= 6; k++) trail.push(g.at(f - k * 0.004));
-    return { c, x, y, trail, f };
-  }).filter(Boolean) as { c: TrackCar; x: number; y: number; trail: [number, number][]; f: number }[];
-  // draw focus + ghosts last so they sit on top
-  placed.sort((a, b) => Number(!!(a.c.focus || a.c.ghost)) - Number(!!(b.c.focus || b.c.ghost)));
-  return (
-    <svg viewBox={vb} style={{ width: "100%", height, display: "block", overflow: "visible" }} role="img" aria-label={`${pack.circuit} track map`}>
-      <path d={g.d} fill="none" stroke="#363b44" strokeWidth={span / 34} strokeLinejoin="round" />
-      <path d={g.d} fill="none" stroke={sc ? "var(--flag)" : "var(--bg)"} strokeWidth={sc ? span / 160 : span / 420} strokeLinejoin="round" strokeDasharray={sc ? `${span / 60} ${span / 90}` : undefined} />
-      <line x1={sx + Math.cos(ang) * span / 40} y1={sy + Math.sin(ang) * span / 40} x2={sx - Math.cos(ang) * span / 40} y2={sy - Math.sin(ang) * span / 40} stroke="var(--red)" strokeWidth={span / 150} />
-      {placed.map(({ c, trail }) => {
-        const col = c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.color;
-        const strong = c.focus || c.ghost;
-        return (
-          <g key={`t${c.key}`}>
-            {trail.slice(0, -1).map((p, k) => (
-              <line key={k} x1={p[0]} y1={p[1]} x2={trail[k + 1][0]} y2={trail[k + 1][1]} stroke={col} strokeLinecap="round"
-                strokeWidth={dot * 1.1 * (1 - k / 8)} opacity={(strong ? 0.6 : 0.4) * (1 - k / 6) ** 1.4} />
-            ))}
-          </g>
-        );
-      })}
-      {placed.map(({ c, x, y }) => {
-        const strong = c.focus || c.ghost;
-        const r = dot * (strong ? 1.35 : 1);
-        const col = c.ghost === "you" ? "var(--you)" : c.ghost === "ai" ? "var(--ai)" : c.color;
-        const label = showLabels === "all" || (showLabels === "focus" && strong);
-        const text = c.gtext ?? (c.ghost ? (c.ghost === "you" ? "YOU" : "AI") : c.code);
-        const fs = span / 30;
-        return (
-          <g key={c.key} transform={`translate(${x},${y})`}>
-            {c.ghost
-              ? <circle r={r} fill="var(--bg)" stroke={col} strokeWidth={r * 0.42} />
-              : <circle r={r} fill={col} stroke={c.focus ? "var(--text)" : "var(--bg)"} strokeWidth={r * (c.focus ? 0.4 : 0.3)} />}
-            {label && (
-              <g transform={`translate(${r * 1.6},${-r * 1.6})`}>
-                <rect x={0} y={-fs * 0.98} width={fs * (text.length * 0.62 + 0.95)} height={fs * 1.3} fill="var(--board)" />
-                <rect x={0} y={-fs * 0.98} width={fs * 0.22} height={fs * 1.3} fill={col} />
-                <text x={fs * 0.5} y={fs * 0.02} fontFamily="Saira, sans-serif" style={{ fontStretch: '78%' }} fontWeight={700} fontSize={fs} letterSpacing={fs * 0.03} fill={c.ghost === "you" ? "#ffb48a" : c.ghost === "ai" ? "#a9b9ff" : "#fff"}>{text}</text>
-              </g>
-            )}
-          </g>
-        );
-      })}
-    </svg>
-  );
+// ---------------------------------------------------------------- flat track map: thumbnails, and the fallback without WebGL
+export function TrackThumb({ track, color = "currentColor", size = 80, width = 34 }: { track: [number, number][]; color?: string; size?: number | string; width?: number }) {
+  if (!track?.length) return null;
+  const xs = track.map((p) => p[0]), ys = track.map((p) => p[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys), pad = width;
+  return <svg viewBox={`${a - pad} ${c - pad} ${b - a + pad * 2} ${d - c + pad * 2}`} width={size} height={size} aria-hidden><path d={"M" + track.map((p) => `${p[0]},${p[1]}`).join("L") + "Z"} fill="none" stroke={color} strokeWidth={width} strokeLinejoin="round" /></svg>;
 }
 
 // ---------------------------------------------------------------- timing tower
-export function Tower({ rows, focus, onFocus, probs, showProb }: { rows: TowerRow[]; focus?: number; onFocus?: (ci: number) => void; probs?: Map<number, number>; showProb?: boolean }) {
+export interface TowerLine extends TowerRow { rank?: number | null; note?: string }
+export function Tower({ rows, focus, onFocus, probs }: { rows: TowerLine[]; focus?: number; onFocus?: (ci: number) => void; probs?: Map<number, number> }) {
   return (
-    <div className="tower" role="table" aria-label="Timing tower">
-      <div className="tower-row hd" role="row">
-        <span style={{ textAlign: "right" }}>Pos</span><span /><span>Driver</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>{showProb ? <>Pit chance <Info title="Pit chance (learned model)">How likely the team is to <b>box at the end of this lap</b>, from a model trained on three seasons of real pit stops. The bar fills at 40%; most laps sit near zero.</Info></> : ""}</span>
-        <span style={{ textAlign: "right" }}>Gap</span><span>Tyre</span><span style={{ textAlign: "right" }}>Age</span>
-      </div>
-      {rows.map((r) => {
-        const p = probs?.get(r.ci);
-        const ghostCol = r.gcolor ?? (r.ghost === "you" ? "var(--you)" : r.ghost === "ai" ? "var(--ai)" : undefined);
-        return (
-          <div key={r.key} role="row" className={`tower-row${r.out ? " out" : ""}${!r.ghost && r.ci === focus ? " focus" : ""}${r.ghost ? ` ghost-${r.ghost}` : ""}`} onClick={() => !r.ghost && onFocus?.(r.ci)} style={{ cursor: onFocus && !r.ghost ? "pointer" : undefined }}>
-            <span className="pos">{r.ghost ? "" : r.out ? "—" : r.pos}</span>
-            <span className="bar" style={{ background: ghostCol ?? r.color }} />
-            <span className="code" style={{ color: ghostCol }}>{r.gtext ?? (r.ghost ? (r.ghost === "you" ? "YOU" : "AI") : r.code)}</span>
-            <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-              {r.inPit && <span className="badge-pit">PIT</span>}
-              {r.out && <span className="dim" style={{ fontSize: 12 }}>Out</span>}
-              {r.ghost && <span className="dim" style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.label}</span>}
-              {showProb && !r.ghost && !r.out && !r.inPit && p != null && (
-                <span className="pitp" style={{ flex: 1, maxWidth: 96 }} title={`${Math.round(p * 100)}% chance the team boxes this lap`}>
-                  <i style={{ width: `${Math.max(4, Math.min(1, p / 0.4) * 100)}%`, opacity: p >= 0.14 ? 1 : 0.4 }} />
-                </span>
-              )}
-            </span>
-            <span className="gap">{r.out ? "" : r.lapsDone === 0 ? "" : r.pos === 1 && !r.ghost ? <span style={{ color: "var(--text)" }}>Leader</span> : fmtGap(r.gap)}</span>
-            <Tyre c={r.cmp} />
-            <span className="age" title={`${r.age} laps on these tyres · ${r.stops} stop(s)`}>{r.age}</span>
-          </div>
-        );
+    <div className="tower" aria-label="Running order">
+      <div className="tw hd"><span /><span /><span>Driver{probs && <> <Info title="The bar beside a name">How likely BOX-1 thinks a stop is for that car on this lap. Most laps sit near zero.</Info></>}</span><span>Gap</span><span className="ty">Tyre <Info title="Tyres">The letter is the type: Soft, Medium or Hard, or Intermediate and Wet for rain. The number is how many laps old they are.</Info></span></div>
+      {rows.map((r, i) => {
+        const p = probs?.get(r.ci), cls = r.ghost ?? "", rank = r.rank !== undefined ? r.rank : r.pos, name = r.ghost === "you" ? "You" : r.ghost === "ai" ? "BOX-1" : r.ghost === "friend" ? r.label : r.code;
+        const body = <>
+          <span className="p">{r.out ? "" : rank}</span><span className="bar" style={{ background: r.ghost === "friend" ? r.gcolor : r.color }} />
+          <span className="who">{name}{r.inPit && !r.out && <span className="pitting">Pit</span>}{r.note && <small>{r.note}</small>}{r.out && <small>Out</small>}
+            {p != null && !r.out && !r.inPit && <span className="prob" title={`${Math.round(p * 100)}% chance of a stop this lap`}><i style={{ width: `${Math.min(1, p / .4) * 100}%` }} /></span>}</span>
+          <span className="gap">{r.out || r.lapsDone === 0 ? "" : i === 0 ? "Leader" : fmtGap(r.gap)}</span>
+          <span className="ty">{r.age}<Tyre c={r.cmp} /></span>
+        </>;
+        const c = `tw ${cls}${r.out ? " out" : ""}${!r.ghost && r.ci === focus ? " focus" : ""}`;
+        return onFocus && !r.ghost ? <button key={r.key} className={c} aria-pressed={r.ci === focus} onClick={() => onFocus(r.ci)}>{body}</button> : <div key={r.key} className={c} style={{ ["--c" as any]: r.gcolor }}>{body}</div>;
       })}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- stint bars
-export function StintBar({ pack, ci, stops, color, label, height = 16, upTo }: { pack: RacePack; ci: number; stops: { lap: number; cmp: Compound }[]; color?: string; label?: string; height?: number; upTo?: number }) {
-  const car = pack.cars[ci];
-  const start = (car.cmp.find((c) => c && c !== "U") ?? "M") as Compound;
-  const segs: { from: number; to: number; c: Compound }[] = [];
-  let from = 1, c = start;
+// ---------------------------------------------------------------- strategy as a bar of tyres
+export function StintBar({ pack, ci, stops, label, color, upTo }: { pack: RacePack; ci: number; stops: { lap: number; cmp: Compound }[]; label?: string; color?: string; upTo?: number }) {
+  const N = pack.laps, segs: { from: number; to: number; c: Compound }[] = [];
+  let from = 1, c = (pack.cars[ci].cmp.find((x) => x && x !== "U") ?? "M") as Compound;
   for (const s of [...stops].sort((a, b) => a.lap - b.lap)) { segs.push({ from, to: s.lap, c }); from = s.lap + 1; c = s.cmp; }
-  segs.push({ from, to: pack.laps, c });
-  const N = pack.laps;
+  segs.push({ from, to: N, c });
   return (
-    <div style={{ display: "grid", gridTemplateColumns: label ? "64px 1fr" : "1fr", gap: 10, alignItems: "center" }}>
-      {label && <span style={{ fontFamily: "var(--display)", fontStretch: "var(--cond)", fontWeight: 700, color, fontSize: 16, letterSpacing: ".03em", textTransform: "uppercase" }}>{label}</span>}
-      <div style={{ position: "relative", height, background: "var(--s2)", overflow: "hidden", boxShadow: "inset 0 0 0 1px var(--line)" }}>
-        {segs.map((s, i) => (
-          <div key={i} title={`${COMPOUND_NAME[s.c]} laps ${s.from}–${s.to}`} style={{
-            position: "absolute", top: 0, bottom: 0, left: `${((s.from - 1) / N) * 100}%`, width: `${((s.to - s.from + 1) / N) * 100}%`,
-            background: COMPOUND_COLOR[s.c], opacity: upTo != null && s.from > upTo ? 0.2 : 1, borderRight: "2px solid var(--s1)", boxShadow: s.c === "H" ? "inset 0 0 0 1px var(--line-2)" : undefined,
-          }} />
-        ))}
-        {upTo != null && <div style={{ position: "absolute", top: -2, bottom: -2, left: `${(upTo / N) * 100}%`, width: 2, background: "var(--text)" }} />}
+    <div className={`stint${label ? "" : " bare"}`}>
+      {label && <span style={{ color }}>{label}</span>}
+      <div className="stint-bar" role="img" aria-label={segs.map((s) => `${COMPOUND_NAME[s.c]} laps ${s.from} to ${s.to}`).join(", ")}>
+        {segs.map((s, i) => <i key={i} className={s.c} style={{ flex: `${Math.max(.01, s.to - s.from + 1)} 0 0`, background: COMPOUND_COLOR[s.c] }}>{(s.to - s.from + 1) / N > .07 ? s.to - s.from + 1 : ""}</i>)}
+        {upTo != null && upTo < N && <u style={{ left: `${(upTo / N) * 100}%` }} />}
       </div>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- lap probability strip
-export function ProbStrip({ laps, probs, stops, aiStops, current, threshold }: { laps: number; probs: (number | null)[]; stops: number[]; aiStops?: number[]; current: number; threshold: number }) {
-  const w = 100 / laps;
-  const S = 0.5; // y-axis tops out at 50%: calls live well below that, base rate is ~2.5%
-  const h = (v: number) => Math.min(1, v / S) * 18;
-  return (
-    <svg viewBox="0 0 100 24" preserveAspectRatio="none" style={{ width: "100%", height: 46, display: "block" }}>
-      <line x1={0} x2={100} y1={20 - h(threshold)} y2={20 - h(threshold)} stroke="var(--ai)" strokeWidth={0.15} strokeDasharray="0.6 0.6" opacity={0.7} />
-      {probs.map((p, i) => p == null ? null : (
-        <rect key={i} x={i * w + w * 0.12} width={w * 0.76} y={20 - h(p)} height={Math.max(0.3, h(p))} fill="var(--ai)" fillOpacity={p >= threshold ? 1 : 0.3} opacity={i + 1 <= current ? 1 : 0.25} />
-      ))}
-      {stops.map((l) => <rect key={`s${l}`} x={(l - 1) * w} width={w} y={21} height={3} fill="var(--real)" />)}
-      {aiStops?.map((l) => <rect key={`a${l}`} x={(l - 1) * w} width={w} y={0} height={1.6} fill="var(--ai)" />)}
-      <rect x={(current / laps) * 100} width={0.25} y={0} height={24} fill="var(--text)" opacity={0.8} />
-    </svg>
-  );
+export function Loading({ label = "Loading the race" }: { label?: string }) {
+  return <div style={{ display: "grid", placeItems: "center", alignContent: "center", minHeight: "70vh", gap: 14 }} role="status"><span className="spinner" /><span className="muted">{label}</span></div>;
 }
-
-export function Stat({ v, l, c }: { v: React.ReactNode; l: string; c?: string }) {
-  return <div className="kpi"><div className="v" style={{ color: c }}>{v}</div><div className="l">{l}</div></div>;
-}
-
-export function Loading({ label = "Loading timing data" }: { label?: string }) {
-  return <div style={{ display: "grid", placeItems: "center", minHeight: "50vh", gap: 12 }}><div className="spinner" /><div className="eyebrow">{label}</div></div>;
-}
-
-export function TrackThumb({ track, color = "var(--muted)", size = 80 }: { track: [number, number][]; color?: string; size?: number }) {
-  if (!track?.length) return null;
-  const d = "M" + track.map((p) => `${p[0]},${p[1]}`).join("L") + "Z";
-  return (
-    <svg viewBox="-40 -40 1080 1080" width={size} height={size} aria-hidden>
-      <path d={d} fill="none" stroke={color} strokeWidth={34} strokeLinejoin="round" />
-    </svg>
-  );
+export function Missing({ title, children }: { title: string; children?: React.ReactNode }) {
+  return <div className="wrap page"><h1 className="h2">{title}</h1><p className="lead" style={{ margin: "14px 0 26px" }}>{children}</p><Link to="/races" className="btn">All races</Link></div>;
 }

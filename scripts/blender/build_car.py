@@ -1,709 +1,530 @@
-# Pit Wall car, built in Blender from code.
+# The Pit Wall car, sculpted in Blender from code.
 #
-#   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
-#     --python scripts/blender/build_car.py -- [--preview DIR] [--glb public/models/car.glb]
+#   npm run car                       build + bake + export public/models/car.glb
+#   ... -- --preview DIR --views hero,side   render studio previews while iterating
 #
-# Everything here is parametric: the body is lofted through designed cross
-# sections and subdivided, wings are real aerofoils swept along their span (the
-# rear wing's tips roll down into the endplates), openings are boolean-cut, and
-# ambient occlusion is baked into vertex colours so the car looks grounded in a
-# plain WebGL renderer. Materials only carry names; the site paints them (the
-# livery is a shader, so one model serves every team).
+# Bodywork is one implicit surface (sculpt.py): nose, tub, sidepods and engine
+# cover are separate superellipse lofts blended with smooth minimums, then the
+# inlets, cockpit and airbox are carved out of it. Wings are aerofoils swept
+# along their span; wheels are lathed; everything else is struts and plates.
+# Proportions follow the 2026 rules: 3.4 m wheelbase, 1.9 m wide.
 #
-# Car frame (Blender): +X forward, +Y left, +Z up, metres. glTF export turns
-# this into three.js +X forward, +Y up, +Z right.
+# Car frame (Blender): +X forward, +Y left, +Z up, metres, wheels on z = 0.
 import bpy, bmesh, math, sys, os
+import numpy as np
 from mathutils import Vector, Matrix
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sculpt import Field, pchip, spline, blur, smin, smax
+
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-def arg(k, d=None):
-    return argv[argv.index(k) + 1] if k in argv else d
-PREVIEW = arg("--preview")
-GLB = arg("--glb")
-BAKE = "--no-bake" not in argv
+def arg(k, d=None): return argv[argv.index(k) + 1] if k in argv else d
+PREVIEW, GLB = arg("--preview"), arg("--glb")
+VOX = float(arg("--vox", "0.008"))
+SAMPLES = int(arg("--samples", "20"))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-col = scene.collection
+COL = scene.collection
 
-# ------------------------------------------------------------------ materials
-PREVIEW_COLORS = {
-    "paint": (1.0, 0.35, 0.0), "carbon": (0.03, 0.03, 0.035), "black": (0.005, 0.005, 0.005),
-    "rubber": (0.02, 0.02, 0.022), "stripe": (0.9, 0.05, 0.05), "rim": (0.25, 0.25, 0.27),
-    "wheelcover": (0.05, 0.05, 0.06), "accent": (0.02, 0.4, 0.9), "fin": (1.0, 0.35, 0.0),
-    "helmet": (0.95, 0.95, 0.95), "helmet2": (0.02, 0.4, 0.9), "visor": (0.02, 0.02, 0.03),
-    "mirror": (0.6, 0.62, 0.66), "lamp": (1, 0.1, 0.05), "tcam": (0.02, 0.02, 0.02), "metal": (0.5, 0.5, 0.52),
+XF, XR = 1.70, -1.70                 # axles
+RF, RR, WF, WR = 0.352, 0.356, 0.285, 0.380
+YF, YR = 0.95 - WF / 2, 0.95 - WR / 2
+
+# ------------------------------------------------------------------ materials (preview look only; the site re-paints by name)
+PREV = {  # colour, metallic, roughness, coat
+    "flap": ((0.80, 0.02, 0.015), 0, .32, 1.0), "flapR": ((0.80, 0.02, 0.015), 0, .32, 1.0), "epF": ((0.80, 0.02, 0.015), 0, .32, 1.0), "epR": ((0.80, 0.02, 0.015), 0, .32, 1.0),
+    "paint": ((0.80, 0.02, 0.015), 0.0, 0.32, 1.0), "wing": ((0.80, 0.02, 0.015), 0, .32, 1.0), "carbon": ((0.018, 0.018, 0.02), 0, .38, .35),
+    "black": ((0.004, 0.004, 0.005), 0, .8, 0), "rubber": ((0.014, 0.014, 0.015), 0, .62, 0), "rim": ((0.10, 0.10, 0.11), .9, .28, 0),
+    "disc": ((0.05, 0.045, 0.045), .3, .5, 0), "metal": ((0.55, 0.55, 0.57), 1, .25, 0), "titan": ((0.33, 0.28, 0.25), 1, .35, 0),
+    "helmet": ((0.9, 0.9, 0.9), 0, .2, 1), "visor": ((0.01, 0.01, 0.015), .6, .06, 1), "mirror": ((0.8, 0.82, 0.85), 1, .03, 0),
+    "lamp": ((0.9, 0.02, 0.01), 0, .3, 1), "seat": ((0.03, 0.03, 0.033), 0, .85, 0), "suit": ((0.06, 0.06, 0.07), 0, .8, 0), "band": ((0.95, .75, .05), 0, .55, 0),
 }
 MATS = {}
-for k, c in PREVIEW_COLORS.items():
-    m = bpy.data.materials.new(k)
-    m.diffuse_color = (*c, 1)
-    m.use_nodes = True
-    bsdf = m.node_tree.nodes.get("Principled BSDF")
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = (*c, 1)
+for k, (c, mt, ro, cc) in PREV.items():
+    m = bpy.data.materials.new(k); m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"].inputs
+    b["Base Color"].default_value = (*c, 1); b["Metallic"].default_value = mt; b["Roughness"].default_value = ro
+    b["Coat Weight"].default_value = cc; b["Coat Roughness"].default_value = 0.04
     MATS[k] = m
 
-def V(x, s, h):
-    return Vector((x, s, h))
 
-def link(obj):
-    col.objects.link(obj)
-    return obj
-
-def mesh_obj(name, bm, mats):
+def add(name, verts, faces, mat, smooth=True, angle=35):
     me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    for m in mats:
-        me.materials.append(MATS[m])
-    return link(bpy.data.objects.new(name, me))
-
-def apply_all(obj):
-    """Bake the modifier stack into the mesh."""
-    dg = bpy.context.evaluated_depsgraph_get()
-    ev = obj.evaluated_get(dg)
-    me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
-    old = obj.data
-    obj.modifiers.clear()
-    obj.data = me
-    bpy.data.meshes.remove(old)
-    return obj
-
-def subsurf(obj, lv=2):
-    m = obj.modifiers.new("sub", "SUBSURF")
-    m.levels = lv
-    m.render_levels = lv
-    m.quality = 3
-    return apply_all(obj)
-
-def bevel(obj, w=0.006, seg=2, angle=0.5):
-    m = obj.modifiers.new("bev", "BEVEL")
-    m.width = w
-    m.segments = seg
-    m.limit_method = "ANGLE"
-    m.angle_limit = angle
-    m.harden_normals = False
-    return apply_all(obj)
-
-def boolean(obj, cutter, op="DIFFERENCE"):
-    m = obj.modifiers.new("bool", "BOOLEAN")
-    m.operation = op
-    m.object = cutter
-    m.solver = "EXACT"
-    try:
-        m.material_mode = "TRANSFER"
-    except Exception:
-        pass
-    apply_all(obj)
-    print("BOOL", cutter.name, op, len(obj.data.polygons), "cutter", len(cutter.data.polygons))
-    bpy.data.objects.remove(cutter)
-    return obj
-
-def smooth(obj, angle=math.radians(40)):
-    me = obj.data
-    for p in me.polygons:
-        p.use_smooth = True
-    try:
-        me.set_sharp_from_angle(angle=angle)
-    except Exception:
-        pass
-    return obj
-
-def join(objs, name):
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.join()
-    objs[0].name = name
-    objs[0].data.name = name
-    return objs[0]
-
-# ------------------------------------------------------------------ geometry helpers
-def pchip(xs, ys):
-    """Monotone cubic interpolation (no overshoot), xs ascending."""
-    n = len(xs)
-    h = [xs[i + 1] - xs[i] for i in range(n - 1)]
-    d = [(ys[i + 1] - ys[i]) / h[i] for i in range(n - 1)]
-    m = [0.0] * n
-    m[0], m[-1] = d[0], d[-1]
-    for i in range(1, n - 1):
-        if d[i - 1] * d[i] <= 0:
-            m[i] = 0
-        else:
-            w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
-            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
-    def f(x):
-        if x <= xs[0]: return ys[0]
-        if x >= xs[-1]: return ys[-1]
-        i = max(k for k in range(n - 1) if xs[k] <= x)
-        t = (x - xs[i]) / h[i]
-        t2, t3 = t * t, t * t * t
-        return ((2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i]
-                + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1])
-    return f
-
-def table(rows, cols):
-    """rows: list of tuples (x, *values) in any x order -> dict of interpolators."""
-    rows = sorted(rows, key=lambda r: r[0])
-    xs = [r[0] for r in rows]
-    return {c: pchip(xs, [r[i + 1] for r in rows]) for i, c in enumerate(cols)}
-
-def loft(name, rings, mats, closed=True, caps=True, mat_of=None):
-    """rings: list of lists of Vector, same length. Quads between rings."""
-    bm = bmesh.new()
-    vs = [[bm.verts.new(p) for p in r] for r in rings]
-    n = len(rings[0])
-    for i in range(len(rings) - 1):
-        for j in range(n if closed else n - 1):
-            j2 = (j + 1) % n
-            f = bm.faces.new((vs[i][j], vs[i][j2], vs[i + 1][j2], vs[i + 1][j]))
-            if mat_of:
-                f.material_index = mat_of(i, j)
-    if caps and closed:
-        bm.faces.new(list(reversed(vs[0])))
-        bm.faces.new(vs[-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return mesh_obj(name, bm, mats)
-
-def naca(chord, t, camber=0.06, n=14):
-    """Closed aerofoil outline in (u along chord, v up), LE at u=0, TE at u=-chord."""
-    up, lo = [], []
-    for i in range(n + 1):
-        b = i / n * math.pi
-        u = (1 - math.cos(b)) / 2  # cosine spacing
-        yt = 5 * t * (0.2969 * math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4)
-        yt = max(yt, 0.012 * t * 5) if u > 0.98 else yt
-        yc = camber * 4 * u * (1 - u)
-        up.append((-u * chord, (yc + yt) * chord))
-        lo.append((-u * chord, (yc - yt) * chord))
-    return up + lo[::-1][1:-1]
-
-def wing(name, stations, mat, n=12):
-    """stations: (x_le, s, y, chord, angle, thick, camber, roll) along span.
-    roll tilts the section plane about X (for rolled-down tips)."""
-    rings = []
-    for (x0, s, y, c, a, t, cam, roll) in stations:
-        ring = []
-        for (u, v) in naca(c, t, cam, n):
-            # rotate in the x-z plane by angle a (positive = trailing edge up)
-            ca, sa = math.cos(a), math.sin(a)
-            ux, vz = u * ca - v * sa, u * sa + v * ca
-            # roll: section plane tilts so its 'up' leans outward
-            cr, sr = math.cos(roll), math.sin(roll)
-            ring.append(V(x0 + ux, s + vz * sr, y + vz * cr))
-        rings.append(ring)
-    return loft(name, rings, [mat])
-
-def catmull_closed(pts, per=6):
-    """Centripetal Catmull-Rom through closed 2D/3D points."""
-    n = len(pts)
-    out = []
-    for i in range(n):
-        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
-        def tj(ti, a, b):
-            return ti + max((b - a).length, 1e-6) ** 0.5
-        t0 = 0.0; t1 = tj(t0, p0, p1); t2 = tj(t1, p1, p2); t3 = tj(t2, p2, p3)
-        for q in range(per):
-            t = t1 + (t2 - t1) * q / per
-            a1 = p0 * ((t1 - t) / (t1 - t0)) + p1 * ((t - t0) / (t1 - t0))
-            a2 = p1 * ((t2 - t) / (t2 - t1)) + p2 * ((t - t1) / (t2 - t1))
-            a3 = p2 * ((t3 - t) / (t3 - t2)) + p3 * ((t - t2) / (t3 - t2))
-            b1 = a1 * ((t2 - t) / (t2 - t0)) + a2 * ((t - t0) / (t2 - t0))
-            b2 = a2 * ((t3 - t) / (t3 - t1)) + a3 * ((t - t1) / (t3 - t1))
-            out.append(b1 * ((t2 - t) / (t2 - t1)) + b2 * ((t - t1) / (t2 - t1)))
-    return out
-
-def plate(name, outline, s, thick, mat, w=0.006, round_=0):
-    """Flat plate from an (x, y) outline in the plane at lateral s; round_ > 0 smooths the outline."""
-    if round_:
-        outline = [(v.x, v.y) for v in catmull_closed([Vector((x, y, 0)) for (x, y) in outline], round_)]
-    bm = bmesh.new()
-    vs = [bm.verts.new(V(x, s - thick / 2, y)) for (x, y) in outline]
-    f = bm.faces.new(vs)
-    r = bmesh.ops.extrude_face_region(bm, geom=[f])
-    for v in r["geom"]:
-        if isinstance(v, bmesh.types.BMVert):
-            v.co.y += thick
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    o = mesh_obj(name, bm, [mat])
-    return bevel(o, w, 3, 0.4)
-
-def tube(name, pts, r, mat, flat=1.0, closed=False, res=8):
-    """Round (or flattened) tube along a polyline via a curve object."""
-    cu = bpy.data.curves.new(name, "CURVE")
-    cu.dimensions = "3D"
-    cu.bevel_depth = r
-    cu.bevel_resolution = res // 2
-    cu.use_fill_caps = True
-    sp = cu.splines.new("NURBS" if 2 < len(pts) < 12 else "POLY")
-    sp.points.add(len(pts) - 1)
-    for p, c in zip(sp.points, pts):
-        p.co = (*c, 1)
-    sp.use_endpoint_u = True
-    sp.use_cyclic_u = closed
-    sp.order_u = min(4, len(pts))
-    sp.resolution_u = 12
-    ob = link(bpy.data.objects.new(name, cu))
-    ob.data.materials.append(MATS[mat])
-    if flat != 1.0:
-        # flatten by scaling the bevel profile via taper is awkward; use a custom profile object
-        prof = bpy.data.curves.new(name + "_p", "CURVE")
-        ps = prof.splines.new("NURBS")
-        k = 10
-        ps.points.add(k - 1)
-        for i, p in enumerate(ps.points):
-            a = i / k * 2 * math.pi
-            p.co = (math.cos(a) * r, math.sin(a) * r * flat, 0, 1)
-        ps.use_cyclic_u = True
-        ps.order_u = 4
-        po = link(bpy.data.objects.new(name + "_p", prof))
-        cu.bevel_mode = "OBJECT"
-        cu.bevel_object = po
-    bpy.context.view_layer.update()
-    dg = bpy.context.evaluated_depsgraph_get()
-    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), depsgraph=dg)
-    o2 = link(bpy.data.objects.new(name, me))
-    bpy.data.objects.remove(ob)
-    if flat != 1.0:
-        bpy.data.objects.remove(po)
-    return smooth(o2, math.radians(70))
-
-def rounded_box(name, center, size, mat, lv=3, rot=(0, 0, 0)):
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    o = mesh_obj(name, bm, [mat])
-    o.scale = size
-    o.rotation_euler = rot
-    o.location = center
-    bpy.context.view_layer.update()
-    o.data.transform(o.matrix_world)
-    o.matrix_world = Matrix()
-    # rounded corners by bevelling, so boxes stay boxes (subdividing a cube makes a blob)
-    r = min(size) * (0.36 if lv >= 3 else 0.26)
-    m = o.modifiers.new("bev", "BEVEL")
-    m.width = r
-    m.segments = 5
-    m.affect = "EDGES"
-    apply_all(o)
-    return smooth(o, math.radians(30))
-
-def lathe(name, prof, center, axis_s=True, segs=64, mats=("rubber",), mat_of=None):
-    """Revolve a (r, w) profile around the lateral axis through center."""
-    rings = []
-    for i in range(segs):
-        a = i / segs * 2 * math.pi
-        ring = []
-        for (r, w) in prof:
-            ring.append(V(center.x + r * math.cos(a), center.y + w, center.z + r * math.sin(a)))
-        rings.append(ring)
-    bm = bmesh.new()
-    vs = [[bm.verts.new(p) for p in r] for r in rings]
-    n = len(prof)
-    for i in range(segs):
-        i2 = (i + 1) % segs
-        for j in range(n - 1):
-            f = bm.faces.new((vs[i][j], vs[i2][j], vs[i2][j + 1], vs[i][j + 1]))
-            if mat_of:
-                f.material_index = mat_of(j)
+    me.from_pydata([tuple(map(float, v)) for v in verts], [], faces)
+    bm = bmesh.new(); bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    o = mesh_obj(name, bm, list(mats))
-    return smooth(o, math.radians(50))
+    bm.to_mesh(me); bm.free()
+    me.materials.append(MATS[mat])
+    ob = bpy.data.objects.new(name, me); COL.objects.link(ob)
+    if smooth: me.shade_smooth(); soft(ob, angle)
+    return ob
 
-# ================================================================== BODY
-# Each station is a designed cross-section. The tub columns describe the
-# monocoque/nose/gearbox; where k > 0 a sidepod grows out of the tub with an
-# outer top edge at (pw, ph) and a deep undercut below pl.
-T = table([
-    # x      top    tw     sh     yb     bw     crown (fraction of tw)
-    (2.74, 0.205, 0.024, 0.190, 0.162, 0.018, 0.62),
-    (2.66, 0.228, 0.050, 0.208, 0.152, 0.038, 0.62),
-    (2.45, 0.275, 0.076, 0.252, 0.148, 0.058, 0.62),
-    (2.15, 0.340, 0.100, 0.312, 0.142, 0.078, 0.62),
-    (1.80, 0.420, 0.126, 0.385, 0.132, 0.098, 0.62),
-    (1.45, 0.505, 0.155, 0.462, 0.118, 0.120, 0.62),
-    (1.12, 0.590, 0.190, 0.540, 0.100, 0.142, 0.62),
-    (0.86, 0.655, 0.225, 0.600, 0.088, 0.165, 0.62),
-    (0.60, 0.690, 0.255, 0.632, 0.082, 0.190, 0.62),
-    (0.30, 0.705, 0.272, 0.645, 0.080, 0.215, 0.62),
-    (0.08, 0.708, 0.275, 0.645, 0.080, 0.222, 0.60),
-    (-0.02, 0.800, 0.276, 0.644, 0.080, 0.225, 0.40),
-    (-0.09, 0.950, 0.276, 0.642, 0.080, 0.225, 0.38),
-    (-0.16, 0.985, 0.274, 0.640, 0.080, 0.225, 0.46),
-    (-0.32, 0.990, 0.270, 0.632, 0.080, 0.225, 0.52),
-    (-0.58, 0.950, 0.258, 0.612, 0.081, 0.220, 0.54),
-    (-0.95, 0.862, 0.238, 0.574, 0.084, 0.204, 0.52),
-    (-1.35, 0.742, 0.200, 0.520, 0.090, 0.170, 0.52),
-    (-1.75, 0.620, 0.146, 0.456, 0.108, 0.118, 0.55),
-    (-2.05, 0.522, 0.108, 0.420, 0.144, 0.084, 0.58),
-    (-2.36, 0.432, 0.072, 0.390, 0.215, 0.055, 0.62),
-    (-2.50, 0.400, 0.046, 0.376, 0.268, 0.034, 0.62),
-], ["top", "tw", "sh", "yb", "bw", "cr"])
-P = table([
-    # x      k      pw     ph     pl
-    (0.90, 0.00, 0.300, 0.560, 0.440),
-    (0.74, 0.00, 0.330, 0.570, 0.440),
-    (0.66, 0.70, 0.470, 0.582, 0.432),
-    (0.56, 1.00, 0.515, 0.586, 0.428),
-    (0.30, 1.00, 0.555, 0.580, 0.418),
-    (0.00, 1.00, 0.552, 0.566, 0.400),
-    (-0.40, 1.00, 0.522, 0.528, 0.362),
-    (-0.80, 1.00, 0.452, 0.462, 0.300),
-    (-1.15, 1.00, 0.362, 0.392, 0.240),
-    (-1.45, 0.85, 0.272, 0.338, 0.200),
-    (-1.70, 0.00, 0.200, 0.330, 0.190),
-    (-2.00, 0.00, 0.150, 0.330, 0.190),
-], ["k", "pw", "ph", "pl"])
 
-def body_half(x):
-    top, tw, sh, yb, bw, cr = (T[c](x) for c in ["top", "tw", "sh", "yb", "bw", "cr"])
-    k, pw, ph, pl = (P[c](x) for c in ["k", "pw", "ph", "pl"])
-    k = max(0.0, min(1.0, k))
-    cw = tw * cr
-    rise = top - sh
-    tall = max(0.0, min(1.0, (rise - 0.08) / 0.2))  # 0 on the tub, 1 on the engine cover
-    head = [(0.0, top), (cw * 0.55, top - min(0.012, rise * 0.1)), (cw, top - rise * (0.14 + 0.06 * tall)),
-            (cw + (tw - cw) * (0.55 + 0.1 * tall), sh + rise * (0.3 - 0.12 * tall)), (tw, sh)]
-    tail = [(bw, yb + 0.018), (bw * 0.5, yb), (0.0, yb)]
-    # tub only: the side falls from the shoulder to the underside
-    tub = []
-    for f in (0.1, 0.22, 0.36, 0.5, 0.64, 0.77, 0.88, 0.95):
-        tub.append((tw + (bw - tw) * f ** 1.6, sh - (sh - yb - 0.018) * f))
-    # with a pod: gully, pod top, crisp outer edge, side, then the undercut
-    pw = max(pw, tw + 0.04)
-    d = pw - tw
-    pod = [
-        (tw + 0.08 * d, ph + (sh - ph) * 0.55),
-        (tw + 0.30 * d, ph + 0.004),
-        (pw - 0.07, ph),
-        (pw - 0.012, ph - 0.018),
-        (pw, ph - 0.06),
-        (pw - 0.006, pl + 0.012),
-        (pw - 0.05, pl - 0.03),
-        (bw + (pw - bw) * 0.3, yb + (pl - yb) * 0.28),
-    ]
-    mid = [(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k) for a, b in zip(tub, pod)]
-    return head + mid + tail
+def soft(ob, angle=35):
+    me = ob.data
+    me.shade_smooth()
+    me.set_sharp_from_angle(angle=math.radians(angle))
 
-def ring_from_half(x, half, per=0):
-    pts = [V(x, s, y) for (s, y) in half]
-    mirror = [V(x, -s, y) for (s, y) in half[1:-1]][::-1]
-    ring = pts + mirror
-    return catmull_closed(ring, per) if per else ring
 
-xs = []
-x = 2.74
-while x > -2.50:
-    xs.append(x)
-    x -= 0.045 if -1.9 < x < 1.0 else 0.06
-xs.append(-2.50)
-shell = loft("body", [ring_from_half(x, body_half(x), 5) for x in xs], ["paint"])
-shell.data.transform(Matrix())
+def mirror(ob):
+    """Bake a mirrored copy (y -> -y) into the same object."""
+    me = ob.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    g = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])["geom"]
+    vs = [e for e in g if isinstance(e, bmesh.types.BMVert)]
+    fs = [e for e in g if isinstance(e, bmesh.types.BMFace)]
+    for v in vs: v.co.y = -v.co.y
+    bmesh.ops.reverse_faces(bm, faces=fs)
+    bm.to_mesh(me); bm.free()
+    return ob
 
-def body_at(x):
-    return T["tw"](x), T["sh"](x), T["top"](x)
 
-body = shell
-# cockpit opening
-ck = rounded_box("ck", V(0.47, 0, 0.80), (0.90, 0.46, 0.34), "black", 3)
-body = boolean(body, ck)
-# airbox mouth, in the steep wall behind the driver's head
-ab = rounded_box("ab", V(-0.03, 0, 0.902), (0.16, 0.17, 0.10), "black", 3)
-body = boolean(body, ab)
-# sidepod inlets: wide letterboxes in the pod fronts, leaning outboard
-for sgn in (1, -1):
-    cut = rounded_box("pi", V(0.64, sgn * 0.415, 0.512), (0.40, 0.29, 0.135), "black", 3, rot=(0, 0, sgn * -0.2))
-    body = boolean(body, cut)
-smooth(body, math.radians(35))
+def bevel(ob, w, seg=2, angle=40):
+    m = ob.modifiers.new("b", "BEVEL"); m.width = w; m.segments = seg; m.limit_method = "ANGLE"; m.angle_limit = math.radians(angle)
+    m.harden_normals = False
+    apply(ob); return ob
 
-# cockpit tub interior and seat back so the opening reads as deep, not empty
-link_inner = rounded_box("cockpit_in", V(0.46, 0, 0.58), (0.84, 0.40, 0.12), "black", 2)
 
-# ================================================================== FLOOR
-F = table([
-    # x      w      y      lip
-    (1.30, 0.20, 0.060, 0.000),
-    (1.15, 0.34, 0.058, 0.004),
-    (0.95, 0.54, 0.056, 0.020),
-    (0.75, 0.64, 0.055, 0.034),
-    (0.20, 0.665, 0.055, 0.040),
-    (-0.70, 0.665, 0.056, 0.040),
-    (-1.15, 0.65, 0.058, 0.036),
-    (-1.42, 0.60, 0.064, 0.020),
-    (-1.58, 0.52, 0.074, 0.008),
-    (-1.80, 0.50, 0.100, 0.004),
-    (-2.10, 0.49, 0.160, 0.002),
-    (-2.38, 0.48, 0.230, 0.000),
-], ["w", "y", "lip"])
-def floor_ring(x):
-    w, y, lip, t = F["w"](x), F["y"](x), F["lip"](x), 0.018
-    half = [
-        (0.0, y + t), (w - 0.10, y + t), (w - 0.035, y + t + lip * 0.55), (w - 0.006, y + t + lip),
-        (w, y + lip * 0.9), (w - 0.03, y + lip * 0.3), (w - 0.10, y), (0.0, y),
-    ]
-    return ring_from_half(x, half)
-fx = [1.30 - i * 0.05 for i in range(int((1.30 + 2.38) / 0.05) + 1)]
-floor = loft("floor", [floor_ring(x) for x in fx], ["carbon"])
-subsurf(floor, 1)
-smooth(floor, math.radians(50))
-# diffuser side walls and strakes under the kick-up
-for s in (-0.46, -0.24, 0.0, 0.24, 0.46):
-    plate("strake", [(-1.60, 0.078), (-2.38, 0.236), (-2.38, 0.16), (-1.80, 0.06)], s, 0.012, "carbon", 0.003)
-# floor fences at the leading edge
-for s in (0.18, 0.28, 0.38, 0.48):
-    for sg in (1, -1):
-        plate("fence", [(1.20 - s * 0.6, 0.064), (0.40, 0.064), (0.40, 0.015), (1.05 - s * 0.6, 0.012)], sg * s, 0.008, "carbon", 0.002)
+def apply(ob):
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    old = ob.data; ob.modifiers.clear(); ob.data = me; bpy.data.meshes.remove(old)
 
-# ================================================================== FRONT WING
-FW_X = 2.98
-def fw_element(name, i, mat):
-    st = []
-    N = 26
-    for k in range(N + 1):
-        s = -0.86 + 1.72 * k / N
-        u = abs(s) / 0.86
-        spoon = u ** 3
-        if i == 0:
-            x0 = FW_X + 0.02 - 0.06 * u
-            y = 0.072 + 0.022 * spoon
-            c = 0.30 - 0.04 * u
-            a = 0.04 + 0.06 * u
-        else:
-            x0 = FW_X - 0.17 - 0.11 * (i - 1) - 0.02 * u + (0.08 * (1 - u) if i == 1 else 0.05 * (1 - u))
-            y = 0.118 + 0.065 * (i - 1) + (0.05 + 0.035 * i) * spoon + 0.01 * (1 - u)
-            c = 0.17 - 0.03 * (i - 1) + 0.04 * u
-            a = 0.30 + 0.24 * (i - 1) + 0.1 * u
-        st.append((x0, s, y, c, a, 0.09 if i == 0 else 0.1, 0.07, 0.0))
-    return wing(name, st, mat)
-fw0 = fw_element("fw0", 0, "carbon")
-fw1 = fw_element("fw1", 1, "paint")
-fw2 = fw_element("fw2", 2, "accent")
-for sg in (1, -1):
-    plate("fw_end", [(FW_X + 0.05, 0.035), (FW_X - 0.42, 0.035), (FW_X - 0.47, 0.10), (FW_X - 0.42, 0.29),
-                     (FW_X - 0.30, 0.31), (FW_X - 0.10, 0.22), (FW_X + 0.04, 0.10)], sg * 0.875, 0.016, "paint", 0.006, round_=4)
-    plate("fw_foot", [(FW_X - 0.02, 0.03), (FW_X - 0.42, 0.03), (FW_X - 0.42, 0.045), (FW_X - 0.02, 0.045)], sg * 0.80, 0.14, "carbon", 0.004)
-# nose pillars to the mainplane
-for sg in (1, -1):
-    plate("fw_pylon", [(2.86, 0.09), (2.60, 0.09), (2.56, 0.18), (2.72, 0.19)], sg * 0.04, 0.012, "carbon", 0.003)
 
-# ================================================================== REAR WING
-RW_X = -2.28
-def rw_element(name, x_le, y, chord, angle, thick, mat, half=0.47, R=0.11, drop=0.10):
-    """Span path: flat centre, then a radius R rolling down into the endplate."""
-    st = []
-    flat = half - R
-    N = 40
-    for k in range(N + 1):
-        t = -1 + 2 * k / N
-        L = abs(t) * (flat + R * math.pi / 2 + drop)
-        sg = 1 if t >= 0 else -1
-        if L <= flat:
-            s, yy, roll = L, 0.0, 0.0
-        elif L <= flat + R * math.pi / 2:
-            phi = (L - flat) / R
-            s, yy, roll = flat + R * math.sin(phi), -R * (1 - math.cos(phi)), phi
-        else:
-            s, yy, roll = half, -R - (L - flat - R * math.pi / 2), math.pi / 2
-        st.append((x_le, sg * s, y + yy, chord, angle, thick, 0.06, sg * roll))
-    return wing(name, st, mat, 12)
-rw0 = rw_element("rw0", RW_X, 0.87, 0.32, 0.12, 0.10, "carbon")
-rw1 = rw_element("rw1", RW_X - 0.25, 0.985, 0.19, 0.42, 0.11, "accent", R=0.09, drop=0.04)
-for sg in (1, -1):
-    plate("rw_end", [(RW_X + 0.05, 0.60), (RW_X + 0.05, 0.92), (RW_X + 0.03, 1.00), (RW_X - 0.04, 1.07), (RW_X - 0.14, 1.10),
-                     (RW_X - 0.44, 1.10), (RW_X - 0.49, 1.09), (RW_X - 0.50, 1.04), (RW_X - 0.50, 0.80), (RW_X - 0.47, 0.72),
-                     (RW_X - 0.36, 0.64), (RW_X - 0.18, 0.60), (RW_X - 0.05, 0.595)], sg * 0.485, 0.016, "paint", 0.006, round_=3)
-# swan neck pylon and the beam wing
-plate("rw_pylon", [(-2.12, 0.46), (-2.30, 0.46), (-2.44, 0.80), (-2.46, 0.95), (-2.34, 0.97), (-2.24, 0.78)], 0.0, 0.026, "carbon", 0.006, round_=4)
-for i in range(2):
-    st = [(-2.30 - i * 0.13, -0.36 + 0.72 * k / 10, 0.415 + i * 0.05, 0.15 - i * 0.03, 0.2 + i * 0.25, 0.1, 0.06, 0) for k in range(11)]
-    wing("beam%d" % i, st, "carbon", 10)
-for sg in (1, -1):
-    plate("beam_end", [(-2.22, 0.36), (-2.62, 0.36), (-2.62, 0.52), (-2.22, 0.50)], sg * 0.37, 0.012, "carbon", 0.003)
-lamp = rounded_box("lamp", V(-2.53, 0, 0.31), (0.03, 0.14, 0.05), "lamp", 1)
-exhaust = tube("exhaust", [(-2.30, 0, 0.36), (-2.52, 0, 0.38)], 0.04, "metal")
+# ================================================================== bodywork
+TUB = [  # x, yc, half width, bottom, widest, top, n top, n bottom
+    (2.66, 0, .088, .176, .204, .232, 2.6, 2.4), (2.56, 0, .112, .164, .208, .256, 2.6, 2.5), (2.35, 0, .126, .170, .240, .314, 2.8, 2.6),
+    (2.05, 0, .145, .192, .295, .398, 3.2, 2.8), (1.70, 0, .166, .208, .350, .486, 3.6, 3.0), (1.35, 0, .190, .190, .400, .552, 3.8, 3.0),
+    (1.05, 0, .232, .140, .430, .592, 3.6, 3.0), (.70, 0, .290, .085, .440, .618, 3.2, 3.2), (.30, 0, .345, .060, .440, .640, 3.0, 3.6),
+    (-.10, 0, .365, .050, .440, .665, 2.8, 4.0), (-.50, 0, .340, .050, .430, .660, 2.4, 4.0), (-.90, 0, .280, .050, .400, .600, 2.2, 3.6),
+    (-1.30, 0, .205, .060, .350, .500, 2.2, 3.0), (-1.70, 0, .140, .110, .300, .420, 2.2, 2.6), (-2.06, 0, .080, .200, .290, .372, 2.2, 2.2),
+]
+COVER = [
+    (-.215, 0, .118, .500, .850, .957, 2.7, 2.2), (-.33, 0, .138, .470, .830, .968, 2.6, 2.2), (-.55, 0, .146, .430, .770, .950, 2.3, 2.1),
+    (-.85, 0, .134, .400, .670, .880, 2.0, 2.0), (-1.15, 0, .110, .360, .570, .778, 1.9, 2.0), (-1.45, 0, .086, .330, .480, .668, 1.9, 2.0),
+    (-1.75, 0, .068, .290, .410, .566, 1.9, 2.0), (-2.06, 0, .054, .260, .350, .470, 2.0, 2.0),
+]
+POD = [
+    (.470, .555, .178, .428, .510, .592, 3.4, 3.0), (.36, .552, .196, .405, .510, .606, 3.2, 2.8), (.12, .545, .214, .345, .490, .606, 2.9, 2.5),
+    (-.20, .520, .228, .255, .445, .578, 2.7, 2.4), (-.55, .470, .234, .160, .375, .520, 2.5, 2.4), (-.90, .395, .220, .095, .290, .438, 2.3, 2.5),
+    (-1.20, .320, .186, .068, .220, .352, 2.2, 2.5), (-1.50, .245, .140, .062, .175, .275, 2.1, 2.4), (-1.80, .175, .090, .080, .160, .222, 2.0, 2.2),
+]
+INLET = [(.60, .558, .150, .452, .517, .573, 3.6, 3.4), (.47, .556, .150, .452, .517, .573, 3.6, 3.4), (.32, .545, .136, .455, .515, .565, 3.0, 3.0), (.10, .52, .100, .455, .505, .545, 2.6, 2.6)]
+AIRIN = [(-.12, 0, .088, .828, .880, .935, 2.8, 2.6), (-.215, 0, .088, .828, .880, .935, 2.8, 2.6), (-.36, 0, .078, .826, .876, .925, 2.6, 2.4), (-.55, 0, .05, .83, .87, .905, 2.4, 2.4)]
 
-# ================================================================== FIN, T-CAM, MIRRORS
-plate("fin", [(-0.42, 0.95), (-0.60, 1.005), (-1.80, 0.76), (-1.98, 0.64), (-1.90, 0.52), (-0.90, 0.82)], 0.0, 0.01, "fin", 0.004, round_=4)
-tcam = rounded_box("tcam", V(-0.20, 0, 1.0), (0.16, 0.05, 0.045), "tcam", 2)
-for sg in (1, -1):
-    housing = rounded_box("mirror", V(0.60, sg * 0.50, 0.705), (0.075, 0.2, 0.072), "paint", 3)
-    glass = rounded_box("glass", V(0.565, sg * 0.50, 0.705), (0.008, 0.17, 0.054), "mirror", 2)
-    tube("mstalk", [(0.58, sg * 0.45, 0.57), (0.60, sg * 0.47, 0.67)], 0.014, "carbon", flat=0.4)
 
-# ================================================================== HALO + DRIVER
-def catmull_open(pts, per=8):
-    P = [Vector(p) for p in pts]
-    P = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
-    out = []
-    for i in range(1, len(P) - 2):
-        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
-        for q in range(per):
-            t = q / per
-            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-    out.append(P[-2])
-    return [tuple(v) for v in out]
-halo_pts = [(-0.10, 0.278, 0.66), (-0.085, 0.272, 0.80), (-0.05, 0.264, 0.905), (0.06, 0.255, 0.945), (0.26, 0.240, 0.958),
-            (0.45, 0.185, 0.962), (0.565, 0.09, 0.962), (0.595, 0.0, 0.962)]
-halo_pts = halo_pts + [(x, -s, y) for (x, s, y) in reversed(halo_pts[:-1])]
-tube("halo", catmull_open(halo_pts, 6), 0.027, "paint", res=10)
-tube("halo_c", catmull_open([(0.59, 0, 0.962), (0.68, 0, 0.92), (0.78, 0, 0.80), (0.84, 0, 0.68), (0.86, 0, 0.62)], 6), 0.026, "paint", flat=0.6, res=10)
+def build_body():
+    S = Field((-2.24, 2.76), .84, (.02, 1.06), VOX)
+    f = S.loft(TUB, cap=.03)
+    f = smin(f, S.loft(COVER, cap=.012), .085)
+    f = smin(f, S.loft(POD, cap=.022), .070)
+    # the deep undercut: air is swept under the pod and along the floor
+    under = S.ellipsoid((.36, .70, .20), (.86, .30, .205), 2.2)
+    f = smax(f, -under, .05)
+    f = blur(f, 5)
+    global PAINT_FIELD
+    PAINT_FIELD = (S, f.copy())          # the skin before anything is cut into it: paint is measured on this
+    # shark fin
+    fin_top = spline([-.80, -1.1, -1.5, -1.9, -2.12], [.86, .862, .800, .700, .635])(S.x)[:, None, None]
+    fin = np.maximum(np.maximum(np.abs(S.Y) - .0085, S.Z - fin_top), np.maximum(-2.12 - S.X, S.X + .70)).astype(np.float32)
+    f = smin(f, np.maximum(fin, .45 - S.Z).astype(np.float32), .028)
+    # cockpit opening
+    q = ((np.abs((S.X - .235) / np.where(S.X > .235, .47, .40)) ** 2.5 + (S.Y / .247) ** 2.5) ** (1 / 2.5) - 1)
+    hole = S.dist(np.broadcast_to(q, S.shape).astype(np.float32).copy())
+    f = smax(f, -np.maximum(hole, .30 - S.Z).astype(np.float32), .016)
+    f = smax(f, -S.loft(INLET, cap=.01), .009)
+    f = smax(f, -S.loft(AIRIN, cap=.01), .007)
+    # cooling exits, sliced into the tail beside the gearbox
+    f = smax(f, -S.capsule((-1.55, .255, .315), (-2.02, .13, .345), .038, .052, (1, 1, .8)), .02)
+    ob = S.mesh(f, "body", int(arg("--tris", "48000")))
+    ob.data.materials.append(MATS["paint"])
+    return ob
 
-bm = bmesh.new()
-bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=32, radius=0.13)
-for f in bm.faces:
-    c = f.calc_center_median()
-    if c.x > 0.045 and -0.035 < c.z < 0.035 and abs(c.y) < 0.105:
-        f.material_index = 2  # visor
-    elif -0.012 < c.z - (-0.25 * c.x) < 0.035 and c.z > -0.02:
-        f.material_index = 1  # band
-for v in bm.verts:
-    v.co.x *= 1.12; v.co.y *= 0.93; v.co.z *= 0.96
-    v.co += Vector((0.21, 0, 0.865))
-helmet = mesh_obj("helmet", bm, ["helmet", "helmet2", "visor"])
-smooth(helmet, math.radians(80))
 
-# ================================================================== WHEELS + SUSPENSION
-R, RIM = 0.36, 0.228
-FX, RX = 1.78, -1.78
-def tyre_profile(w):
-    h = w / 2
-    pts = [(RIM, h - 0.03), (RIM + 0.012, h - 0.004), (RIM + 0.05, h + 0.008), (RIM + 0.09, h + 0.012)]
-    for i in range(7):
-        a = i / 6 * math.pi / 2
-        pts.append((R - 0.04 + 0.04 * math.sin(a), h - 0.04 + 0.04 * math.cos(a) + 0.012 * (1 - math.sin(a))))
-    pts.append((R, h * 0.45)); pts.append((R + 0.002, 0.0))
-    full = pts + [(r, -w_) for (r, w_) in reversed(pts[:-1])]
-    return full
-def tyre_mat(prof):
-    def f(j):
-        r0, r1 = prof[j][0], prof[j + 1][0]
-        r = (r0 + r1) / 2
-        side = abs(prof[j][1]) > 0.05
-        if side and 0.293 < r < 0.312: return 1
-        return 0
-    return f
-def rim_profile(w):
-    h = w / 2
-    return [(0.0, h - 0.035), (0.03, h - 0.035), (0.034, h - 0.05), (0.06, h - 0.052), (0.15, h - 0.04), (0.20, h - 0.028),
-            (0.214, h - 0.014), (0.222, h - 0.012), (RIM + 0.004, h - 0.02), (RIM, h - 0.06), (RIM - 0.01, -h + 0.06),
-            (RIM + 0.004, -h + 0.02), (0.222, -h + 0.012), (0.20, -h + 0.03), (0.06, -h + 0.05), (0.0, -h + 0.05)]
-def rim_mat(prof):
-    def f(j):
-        r = (prof[j][0] + prof[j + 1][0]) / 2
-        if r > 0.208: return 1  # metal lip
-        if 0.165 < r < 0.19: return 2  # painted ring
-        return 0
-    return f
-wheels = []
-for (x, z, w, tag) in ((FX, 0.79, 0.30, "F"), (RX, 0.78, 0.40, "R")):
-    for sg, side in ((1, "L"), (-1, "R")):
-        c = V(x, sg * z, R)
-        tp = tyre_profile(w)
-        t = lathe("tyre", tp, c, mats=("rubber", "stripe"), mat_of=tyre_mat(tp), segs=72)
-        rp = rim_profile(w)
-        if sg < 0:
-            rp = [(r, -ww) for (r, ww) in rp]
-        rm = lathe("rim", rp, c, mats=("wheelcover", "rim", "accent"), mat_of=rim_mat(rp), segs=72)
-        wh = join([t, rm], "wheel_%s%s" % (tag, side))
-        # put the origin on the hub so the wheel can spin
-        wh.data.transform(Matrix.Translation(-c))
-        wh.location = c
-        wheels.append(wh)
-        # suspension: aerofoil-flat wishbones, push/pull rod, track rod
-        hub_s = sg * (z - w / 2 - 0.035)
-        d = 0.26
-        def pick(xx, frac):
-            tw_, sh_, top_ = body_at(xx)
-            yb_ = T["yb"](xx)
-            return (xx, sg * (tw_ * 0.92), yb_ + (sh_ - yb_) * frac)
-        legs = [(pick(x + d, 0.92), (x, hub_s, 0.50)), (pick(x - d, 0.92), (x, hub_s, 0.50)),
-                (pick(x + d, 0.25), (x, hub_s, 0.19)), (pick(x - d, 0.25), (x, hub_s, 0.19)),
-                (pick(x + 0.12, 0.85), (x + 0.03, hub_s, 0.22)), (pick(x + 0.16, 0.55), (x + 0.12, hub_s, 0.34))]
-        for (a, b) in legs:
-            tube("susp", [a, b], 0.022, "carbon", flat=0.36)
-        # upright, hidden inside the rim but visible behind it
-        rounded_box("upright", V(x, hub_s + sg * 0.01, R), (0.12, 0.05, 0.36), "carbon", 2)
-        # front: brake duct drum behind the wheel cover
-        tube("drum", [(x, sg * (z - w / 2 + 0.02), R), (x, sg * (z - w / 2 - 0.06), R)], 0.15, "carbon")
+def tube_from_rows(rows, name, scale=.97, mat="black", n=36, close_end=True):
+    """Inside skin for a carved duct, so the hole has clean black walls."""
+    r = [pchip([q[0] for q in rows], [q[i] for q in rows]) for i in range(1, 8)]
+    xs = np.linspace(rows[1][0] - .006, rows[-1][0] + .004, 12)
+    V, Fc = [], []
+    for x in xs:
+        yc, w, zb, zm, zt, nt, nb = [float(k(x)) for k in r]
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            c, s = math.cos(a), math.sin(a)
+            e = nt if s > 0 else nb
+            h = (zt - zm) if s > 0 else (zm - zb)
+            V.append((x, yc + scale * w * math.copysign(abs(c) ** (2 / e), c), zm + scale * h * math.copysign(abs(s) ** (2 / e), s)))
+    for j in range(len(xs) - 1):
+        for i in range(n):
+            a, b = j * n + i, j * n + (i + 1) % n
+            Fc.append((a, b, b + n, a + n))
+    Fc.append(tuple(range((len(xs) - 1) * n, len(xs) * n)))
+    ob = add(name, V, Fc, mat, True, 60)
+    ob.data.flip_normals()
+    return ob
 
-# ------------------------------------------------------------------ tidy
-for o in list(col.objects):
-    if o.type == "MESH" and o.data.users == 1 and not o.name.startswith("wheel_"):
-        pass
-# merge everything static by material-agnostic join into a few named parts
-static = [o for o in col.objects if o.type == "MESH" and not o.name.startswith("wheel_") and o.name not in ("body", "helmet")]
-parts = join(static, "parts")
-for o in (body, parts, helmet):
-    smooth(o, math.radians(35)) if o is not parts else None
-stats = {o.name: len(o.data.polygons) for o in col.objects if o.type == "MESH"}
-print("POLYS", stats, sum(stats.values()))
 
-# ================================================================== AO BAKE
-if BAKE:
-    ground = bpy.data.meshes.new("ground")
-    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=8); bm.to_mesh(ground); bm.free()
-    gobj = link(bpy.data.objects.new("ground", ground))
-    scene.render.engine = "CYCLES"
-    scene.cycles.samples = 48
-    scene.cycles.device = "CPU"
-    world = bpy.data.worlds.new("w"); scene.world = world
-    world.light_settings.distance = 0.45
-    targets = [o for o in col.objects if o.type == "MESH" and o is not gobj]
-    for o in targets:
-        a = o.data.color_attributes.new("AO", "BYTE_COLOR", "CORNER")
-        o.data.color_attributes.active_color = a
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in targets:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = targets[0]
-    scene.render.bake.target = "VERTEX_COLORS"
-    bpy.ops.object.bake(type="AO")
-    bpy.data.objects.remove(gobj)
+def cockpit():
+    # liner
+    n, V, Fc = 48, [], []
+    for z, s in ((.655, .965), (.60, .965), (.52, .95), (.42, .90), (.33, .8)):
+        for i in range(n):
+            a = 2 * math.pi * i / n; c, si = math.cos(a), math.sin(a)
+            lx = .47 if c > 0 else .40
+            V.append((.235 + s * lx * math.copysign(abs(c) ** .8, c), s * .247 * math.copysign(abs(si) ** .8, si), z - .05 * max(0, c) * (z > .5)))
+    for j in range(4):
+        for i in range(n):
+            a, b = j * n + i, j * n + (i + 1) % n
+            Fc.append((a, b, b + n, a + n))
+    Fc.append(tuple(range(4 * n, 5 * n)))
+    ob = add("liner", V, Fc, "seat"); ob.data.flip_normals()
 
-# ================================================================== PREVIEW RENDERS
-if PREVIEW:
-    os.makedirs(PREVIEW, exist_ok=True)
-    scene.render.engine = "BLENDER_WORKBENCH"
-    sh = scene.display.shading
-    sh.light = "STUDIO"
-    sh.color_type = "VERTEX" if (BAKE and "--ao" in argv) else "MATERIAL"
-    sh.show_cavity = True
-    sh.cavity_type = "BOTH"
-    sh.show_shadows = True
-    sh.show_specular_highlight = True
-    scene.render.resolution_x, scene.render.resolution_y = 1400, 760
-    scene.render.film_transparent = False
-    world = scene.world or bpy.data.worlds.new("w"); scene.world = world
-    world.color = (0.85, 0.84, 0.8)
-    cam = bpy.data.cameras.new("cam"); cam.lens = 55
-    co = link(bpy.data.objects.new("cam", cam)); scene.camera = co
-    views = {"q34": (35, 14, 8.5), "side": (90, 4, 8.5), "front": (0, 8, 7.5), "top": (90, 80, 9), "rear34": (150, 18, 8.5), "low": (25, 4, 6.0)}
-    want = (arg("--views") or ",".join(views)).split(",")
-    for name in want:
-        yaw, pitch, dist = views[name]
-        yr, pr = math.radians(yaw), math.radians(pitch)
-        tgt = Vector((0.15, 0, 0.42))
-        # yaw measured from the nose (+X) toward the driver's left (+Y)
-        pos = tgt + Vector((math.cos(pr) * math.cos(yr), math.cos(pr) * math.sin(yr), math.sin(pr))) * dist
-        co.location = pos
-        co.rotation_euler = (tgt - pos).to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = os.path.join(PREVIEW, name + ".png")
-        bpy.ops.render.render(write_still=True)
 
-# ================================================================== EXPORT
-if GLB:
-    os.makedirs(os.path.dirname(GLB), exist_ok=True)
-    bpy.ops.object.select_all(action="SELECT")
-    for o in col.objects:
-        if o.type != "MESH":
-            o.select_set(False)
-    bpy.ops.export_scene.gltf(
-        filepath=GLB, export_format="GLB", use_selection=True, export_apply=True,
-        export_yup=True, export_texcoords=False, export_normals=True,
-        export_vertex_color="ACTIVE", export_materials="EXPORT",
-        export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
-        export_draco_position_quantization=14, export_draco_normal_quantization=10, export_draco_color_quantization=8,
-    )
-    print("GLB", GLB, os.path.getsize(GLB))
+def small_sculpts():
+    """Halo, headrest, helmet, shoulders: a finer grid around the cockpit."""
+    S = Field((-.42, 1.02), .42, (.44, 1.0), .0052)
+    # halo: tube along a plan curve, elliptical section
+    key = [(-.255, .262, .660), (-.18, .268, .738), (-.03, .270, .806), (.16, .257, .842), (.34, .220, .856), (.49, .155, .860), (.585, .076, .860), (.612, 0, .860)]
+    k = [spline(range(8), [p[i] for p in key]) for i in range(3)]
+    pts = [tuple(float(c(t)) for c in k) for t in np.linspace(0, 7, 40)]
+    f = S.full()
+    for a, b in zip(pts[:-1], pts[1:]):
+        f = np.minimum(f, S.capsule(a, b, .0235, .0235, (1.15, 1.15, 1.0)))
+    pillar = S.capsule((.606, 0, .855), (.735, 0, .600), .017, .026, (1.35, .62, 1))
+    f = smin(f, pillar, .035)
+    f = smin(f, S.capsule((-.250, .262, .668), (-.275, .262, .610), .028, .036), .03)
+    halo = S.mesh(f, "halo", 9000); halo.data.materials.append(MATS["carbon"])
+    # helmet
+    h = S.ellipsoid((.115, 0, .735), (.150, .118, .138), 2.25)
+    h = smin(h, S.ellipsoid((.165, 0, .665), (.100, .098, .070), 2.4), .04)
+    helm = S.mesh(h, "helmet", 5200); helm.data.materials.append(MATS["helmet"])
+    # visor: a shell just proud of the helmet, cut by a band
+    v = np.maximum(h - .0035, np.maximum(np.abs(S.Z - .742 + .10 * (S.X - .20)) - .036, .135 - S.X)).astype(np.float32)
+    vis = S.mesh(v, "visor", 2400); vis.data.materials.append(MATS["visor"])
+    # headrest horseshoe
+    r = np.maximum(((np.abs((S.X - .10) / .30)) ** 2.6 + np.abs(S.Y / .232) ** 2.6) ** (1 / 2.6) - 1, 0) * 0
+    pad = S.capsule((-.10, .165, .655), (.30, .195, .640), .042, .030, (1, .8, 1))
+    pad = smin(pad, S.capsule((-.115, 0, .690), (-.105, .165, .660), .058, .045), .04)
+    pad = S.mesh(pad, "headrest", 3000); pad.data.materials.append(MATS["seat"])
+    # shoulders and gloves on the wheel
+    s = S.capsule((.05, 0, .54), (.08, .16, .53), .085, .07)
+    s = smin(s, S.capsule((.08, .16, .53), (.36, .12, .555), .045, .034), .04)
+    s = S.mesh(s, "driver", 2400); s.data.materials.append(MATS["suit"])
+    # steering wheel
+    for sy in (1, -1):
+        V, Fc = lathe([( .012, -.012), (.02, 0), (.012, .012), (.0, .0)], 14)
+    w = add("swheel", *box((.022, .25, .115)), "carbon"); bevel(w, .012, 3)
+    w.data.transform(Matrix.Translation((.415, 0, .585)) @ Matrix.Rotation(math.radians(-22), 4, "Y"))
+    scr = add("swheel_screen", *box((.004, .085, .05)), "visor"); scr.data.transform(Matrix.Translation((.399, 0, .592)) @ Matrix.Rotation(math.radians(-22), 4, "Y"))
+
+
+def box(s):
+    x, y, z = (k / 2 for k in s)
+    V = [(a * x, b * y, c * z) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
+    return V, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+
+
+def lathe(profile, n, axis_y=True, closed=True):
+    """profile: (radius, y) pairs, spun around the Y axis."""
+    V = [(r * math.cos(2 * math.pi * i / n), y, r * math.sin(2 * math.pi * i / n)) for r, y in profile for i in range(n)]
+    m = len(profile); Fc = []
+    for j in range(m if closed else m - 1):
+        k = (j + 1) % m
+        for i in range(n):
+            Fc.append((j * n + i, j * n + (i + 1) % n, k * n + (i + 1) % n, k * n + i))
+    return V, Fc
+
+
+# ================================================================== aero surfaces
+def naca(n, t, camber):
+    """Closed aerofoil outline, chord 0..1, leading edge at 0, upper surface first."""
+    pts = []
+    for i in range(n + 1):
+        x = 1 - (1 - math.cos(math.pi * (1 - i / n))) / 2 if False else (1 + math.cos(math.pi * i / n)) / 2
+        yt = 5 * t * (.2969 * math.sqrt(x) - .126 * x - .3516 * x * x + .2843 * x ** 3 - .1036 * x ** 4)
+        yc = camber * 4 * x * (1 - x)
+        pts.append((x, yc + yt))
+    for i in range(1, n):
+        x = (1 - math.cos(math.pi * i / n)) / 2
+        yt = 5 * t * (.2969 * math.sqrt(x) - .126 * x - .3516 * x * x + .2843 * x ** 3 - .1036 * x ** 4)
+        pts.append((x, camber * 4 * x * (1 - x) - yt))
+    return pts
+
+
+def wing(name, stations, mat, t=.10, camber=-.06, n=14, span=26, sym=True):
+    """stations: (y, le_x, le_z, chord, angle in degrees). Downforce wings: camber < 0, trailing edge up."""
+    c = [pchip([s[0] for s in stations], [s[i] for s in stations]) for i in range(1, 5)]
+    y0, y1 = stations[0][0], stations[-1][0]
+    ys = [y0 + (y1 - y0) * i / span for i in range(span + 1)]
+    foil = naca(n, t, camber); m = len(foil)
+    V, Fc = [], []
+    for y in ys:
+        lx, lz, ch, an = [float(k(y)) for k in c]
+        a = math.radians(an)
+        for px, pz in foil:
+            V.append((lx - ch * (px * math.cos(a) + pz * math.sin(a)) , y, lz + ch * (px * math.sin(a) + pz * math.cos(a))))
+    for j in range(span):
+        for i in range(m):
+            Fc.append((j * m + i, j * m + (i + 1) % m, (j + 1) * m + (i + 1) % m, (j + 1) * m + i))
+    Fc.append(tuple(range(span * m, (span + 1) * m)))
+    if y0 > 1e-4: Fc.append(tuple(range(m))[::-1])
+    ob = add(name, V, Fc, mat, True, 50)
+    if sym: mirror(ob); weld(ob)
+    soft(ob, 50)
+    return ob
+
+
+def weld(ob, d=1e-4):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=d); bm.to_mesh(ob.data); bm.free()
+
+
+def plate(name, outline, thick, place, mat, bev=.003, div=0, warp=None, sym=True):
+    """A flat outline (u, v) extruded by `thick`; `place(u, v, w)` puts it in space."""
+    bm = bmesh.new()
+    vs = [bm.verts.new((u, v, -thick / 2)) for u, v in outline]
+    f = bm.faces.new(vs)
+    r = bmesh.ops.extrude_face_region(bm, geom=[f])
+    bmesh.ops.translate(bm, verts=[e for e in r["geom"] if isinstance(e, bmesh.types.BMVert)], vec=(0, 0, thick))
+    if div:
+        us = [p[0] for p in outline]
+        for i in range(1, div):
+            u = min(us) + (max(us) - min(us)) * i / div
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(u, 0, 0), plane_no=(1, 0, 0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    me.materials.append(MATS[mat])
+    ob = bpy.data.objects.new(name, me); COL.objects.link(ob)
+    if bev: bevel(ob, bev, 2, 50)
+    for v in ob.data.vertices: v.co = Vector(place(*v.co))
+    if sym: mirror(ob)
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(ob.data); bm.free()
+    soft(ob, 40)
+    return ob
+
+
+def rounded(pts, r=.02, seg=5):
+    """Round the corners of a polygon."""
+    out = []; n = len(pts)
+    for i in range(n):
+        p0, p, p1 = (Vector(pts[(i + k) % n][:2]) for k in (-1, 0, 1))
+        rr = pts[i][2] if len(pts[i]) > 2 else r
+        a, b = (p0 - p), (p1 - p)
+        rr = min(rr, a.length * .48, b.length * .48)
+        A, B = p + a.normalized() * rr, p + b.normalized() * rr
+        for k in range(seg + 1):
+            t = k / seg
+            out.append(tuple((1 - t) ** 2 * A + 2 * t * (1 - t) * p + t * t * B))
+    return out
+
+
+def strut(name, a, b, chord=.05, thick=.018, mat="carbon", ends=(1, 1), sym=True, n=10):
+    """An aerofoil-section arm between two points."""
+    a, b = Vector(a), Vector(b); d = (b - a)
+    fw = Vector((1, 0, 0)); fw = (fw - d.normalized() * fw.dot(d.normalized())).normalized(); up = d.normalized().cross(fw)
+    V, Fc = [], []
+    for j, (p, s) in enumerate(((a, ends[0]), (b, ends[1]))):
+        for i in range(n):
+            t = 2 * math.pi * i / n
+            V.append(p + fw * (math.cos(t) * chord / 2 * s) + up * (math.sin(t) * thick / 2 * s * (1 + .35 * math.cos(t))))
+    for i in range(n): Fc.append((i, (i + 1) % n, n + (i + 1) % n, n + i))
+    ob = add(name, V, Fc, mat, True, 80)
+    if sym: mirror(ob)
+    return ob
+
+
+def front_wing():
+    # Issue 17: at most three elements, profiles inside +-675 mm, endplate just outboard, footplate to 900 mm
+    wing("fw_main", [(0, 2.750, .132, .250, 2), (.13, 2.750, .132, .250, 2), (.30, 2.725, .108, .270, 4), (.50, 2.680, .100, .260, 6), (.675, 2.625, .108, .235, 7)], "wing", .085, -.055)
+    wing("fw_flap1", [(.112, 2.500, .158, .150, 14), (.20, 2.485, .150, .180, 18), (.42, 2.438, .144, .205, 22), (.675, 2.378, .150, .195, 20)], "flap", .08, -.075)
+    wing("fw_flap2", [(.118, 2.365, .212, .110, 24), (.22, 2.330, .214, .160, 30), (.44, 2.262, .226, .185, 34), (.675, 2.205, .222, .165, 31)], "flap", .075, -.08)
+    # endplate: low at the front, sweeping up and outwards around the tyre
+    ol = rounded([(2.660, .078, .03), (2.650, .150, .05), (2.420, .290, .10), (2.130, .345, .035), (2.060, .16, .06), (2.110, .072, .03)], .03)
+    out = lambda u: .055 * max(0, min(1, (2.62 - u) / .56)) ** 1.8
+    plate("fw_end", ol, .010, lambda u, v, w: (u, .682 + w + out(u) * (.35 + .65 * min(1, max(0, (v - .07) / .2))), v), "epF", .003, 14)
+    # footplate: a curled shelf that carries the wing out to full width
+    ol = rounded([(2.600, .690, .03), (2.520, .800, .07), (2.330, .895, .06), (2.080, .900, .04), (2.075, .700, .02)], .03)
+    plate("fw_foot", ol, .009, lambda u, v, w: (u, v, .082 + w + .055 * max(0, (v - .78) / .12) ** 1.8), "carbon", .003, 10)
+    wing("fw_outer", [(.735, 2.46, .150, .26, 9), (.80, 2.42, .158, .23, 13), (.885, 2.34, .172, .17, 17)], "wing", .07, -.06, 10, 8)
+    ol = rounded([(2.36, .10), (2.35, .20, .05), (2.12, .235, .04), (2.09, .10)], .02)
+    plate("fw_fence", ol, .007, lambda u, v, w: (u, .886 + w, v), "wing", .002)
+    ol = rounded([(2.66, .11), (2.62, .20), (2.36, .21), (2.42, .11)], .02)
+    plate("fw_pylon", ol, .013, lambda u, v, w: (u, .080 + w + .02 * (.2 - v), v), "carbon", .003)
+    for y in (.27, .49):
+        ol = rounded([(2.52, .132), (2.47, .182), (2.215, .322), (2.19, .300), (2.40, .140)], .012)
+        plate(f"fw_brk{y}", ol, .006, lambda u, v, w, y=y: (u, y + w, v), "carbon", .001)
+
+
+def rear_wing():
+    # three elements across 1.15 m, 165-630 mm behind the axle, top at 880 mm above the datum
+    wing("rw_main", [(0, -1.930, .782, .225, 4), (.33, -1.930, .784, .225, 4), (.568, -1.940, .800, .21, 3)], "wing", .09, -.075)
+    wing("rw_flap1", [(0, -2.130, .820, .125, 24), (.33, -2.130, .820, .125, 24), (.568, -2.130, .828, .118, 22)], "flapR", .075, -.09)
+    wing("rw_flap2", [(0, -2.225, .880, .105, 38), (.33, -2.225, .880, .105, 38), (.568, -2.222, .882, .10, 36)], "flapR", .07, -.09)
+    ol = rounded([(-1.845, .640, .07), (-1.870, .885, .055), (-1.93, .915, .04), (-2.325, .952, .035), (-2.345, .72, .09), (-2.245, .54, .09), (-2.10, .400, .05), (-2.02, .400, .04), (-1.93, .52, .08)], .04)
+    plate("rw_end", ol, .011, lambda u, v, w: (u, .574 + w - .050 * max(0, (.66 - v) / .26) ** 1.6, v), "epR", .003, 8)
+    ol = rounded([(-2.03, .43), (-2.13, .43), (-2.13, .13), (-1.97, .13)], .02)
+    plate("rw_leg", ol, .010, lambda u, v, w: (u, .518 + w + .03 * (v - .43), v), "carbon", .002)
+    # twin swan-neck pylons
+    ol = rounded([(-1.88, .36, .02), (-1.905, .62, .1), (-1.825, .80, .08), (-1.865, .905, .06), (-2.02, .885, .04), (-2.075, .838, .01), (-1.985, .845, .03), (-1.905, .815, .05), (-1.965, .70, .1), (-2.01, .36, .02)], .03, 6)
+    plate("rw_neck", ol, .012, lambda u, v, w: (u, .066 + w, v), "carbon", .003)
+    ob = add("rw_act", *box((.15, .030, .034)), "carbon"); bevel(ob, .012, 3); ob.data.transform(Matrix.Translation((-2.14, 0, .905)) @ Matrix.Rotation(math.radians(20), 4, "Y"))
+    S = Field((-2.44, -1.9), .16, (.18, .5), .006)
+    f = S.loft([(-1.95, 0, .078, .21, .29, .37, 3, 3), (-2.2, 0, .062, .23, .30, .36, 3, 3), (-2.38, 0, .046, .25, .305, .355, 3, 3)], cap=.015)
+    ob = S.mesh(f, "crash", 1600); ob.data.materials.append(MATS["carbon"])
+    ob = add("rain", *box((.012, .052, .070)), "lamp"); bevel(ob, .006, 3); ob.data.transform(Matrix.Translation((-2.387, 0, .303)))
+    ob = add("rain_ep", *box((.010, .010, .15)), "lamp"); bevel(ob, .003, 2); ob.data.transform(Matrix.Translation((-2.343, .574, .82))); mirror(ob)
+    V, Fc = lathe([(.052, 0), (.056, .005), (.056, .20), (.047, .20), (.046, .02), (.02, .015)], 28, closed=False)
+    ob = add("exhaust", V, Fc, "titan", True, 40)
+    ob.data.transform(Matrix.Translation((-1.98, 0, .425)) @ Matrix.Rotation(math.radians(8), 4, "Y") @ Matrix.Rotation(math.radians(90), 4, "Z"))
+
+
+def floor():
+    edge = pchip([.98, .90, .74, .50, .10, -.40, -.80, -1.05, -1.22, -1.50, -2.10], [.30, .47, .62, .70, .725, .725, .705, .64, .555, .515, .50])
+    xs = np.concatenate([np.linspace(.98, .5, 14), np.linspace(.44, -1.3, 26), np.linspace(-1.36, -2.10, 16)])
+    ny = 18; V, Fc = [], []
+    def z(x, u, e):
+        front = max(0, (x - .45) / .53)
+        lift = .075 * front ** 1.6 * (.35 + .65 * u)
+        curl = .022 * max(0, (u - .86) / .14) ** 2 * (1 if x > -1.1 else 0)
+        dif = .20 * max(0, (-1.42 - x) / .68) ** 1.25 * (1 - .15 * u)
+        return .046 + lift + curl + dif
+    for x in xs:
+        e = float(edge(x))
+        for j in range(ny + 1):
+            u = (j / ny) ** .8
+            V.append((x, u * e, z(x, u, e)))
+    for i in range(len(xs) - 1):
+        for j in range(ny):
+            a = i * (ny + 1) + j
+            Fc.append((a, a + 1, a + ny + 2, a + ny + 1))
+    ob = add("floor", V, Fc, "carbon"); mirror(ob); weld(ob)
+    m = ob.modifiers.new("s", "SOLIDIFY"); m.thickness = .016; m.offset = 0; apply(ob)
+    bevel(ob, .004, 2, 50); soft(ob, 40)
+    # plank
+    p = add("plank", *box((2.6, .30, .012)), "black"); p.data.transform(Matrix.Translation((-.35, 0, .030)))
+    # inlet fences
+    for i, y in enumerate((.36, .45, .54)):
+        x0 = .99 - i * .06
+        ol = rounded([(x0, .055), (x0 + .02, .165 - i * .008), (x0 - .30, .125), (x0 - .36, .05)], .025)
+        plate(f"fence{i}", ol, .007, lambda u, v, w, y=y, x0=x0: (u, y + w + .16 * max(0, x0 - u) ** 1.4 * 1.3, v), "carbon", .0015, 6)
+    # wake boards: tall slatted panels standing ahead of the sidepods (650-1350 mm behind the front axle)
+    for i, (z0, z1, x0, x1) in enumerate(((.115, .205, 1.04, .42), (.222, .312, 1.01, .40), (.329, .425, .96, .40))):
+        ol = rounded([(x0, z0 + .012, .02), (x0 - .035, z1, .03), (x1, z1 + .012, .02), (x1 + .01, z0 + .004, .015)], .02)
+        plate(f"board{i}", ol, .008, lambda u, v, w: (u, .752 + w + .085 * ((1.04 - u) / .62) ** 1.5 * .9 + .02 * (v - .1), v), "wing" if i == 2 else "carbon", .002, 8)
+    for x, y in (((.90), .764), ((.52), .814)):
+        strut(f"boardpost{x}", (x, y, .100), (x, y + .004, .42), .030, .007)
+    strut("boardfoot1", (.90, .764, .105), (.88, .47, .115), .050, .008); strut("boardfoot2", (.52, .814, .105), (.52, .66, .062), .050, .008)
+    strut("boardstay", (.86, .770, .380), (.80, .270, .500), .036, .009)
+    # diffuser strakes
+    for i, y in enumerate((.17, .30, .42)):
+        ol = rounded([(-1.50, .035), (-1.55, .06), (-2.09, .235), (-2.10, .07), (-1.95, .035)], .015)
+        plate(f"strake{i}", ol, .006, lambda u, v, w, y=y: (u, y + w, v), "carbon", 0)
+    # floor-edge winglet
+    wing("edgewing", [(.735, -.42, .078, .36, 5), (.765, -.46, .092, .28, 7)], "carbon", .05, -.02, 8, 2)
+
+
+def suspension():
+    I = lambda x, y, z: (x, y, z)
+    hubF, hubR = YF - .09, YR - .13
+    for nm, a, b, c, t in (
+        ("f_ut", (1.86, .13, .470), (1.72, hubF, .490), .062, .017), ("f_ur", (1.38, .16, .505), (1.68, hubF, .490), .062, .017),
+        ("f_lt", (1.92, .13, .265), (1.74, hubF, .200), .070, .018), ("f_lr", (1.36, .17, .270), (1.68, hubF, .200), .070, .018),
+        ("f_push", (1.62, .15, .485), (1.71, hubF - .02, .235), .050, .020), ("f_steer", (1.98, .13, .300), (1.86, hubF, .285), .050, .015),
+        ("r_ut", (-1.36, .12, .435), (-1.66, hubR, .470), .070, .018), ("r_ur", (-1.92, .09, .400), (-1.74, hubR, .470), .060, .018),
+        ("r_lt", (-1.30, .13, .215), (-1.66, hubR, .200), .075, .020), ("r_lr", (-1.95, .09, .235), (-1.76, hubR, .200), .065, .018),
+        ("r_push", (-1.45, .12, .400), (-1.68, hubR - .02, .225), .045, .020)):
+        strut(nm, a, b, c, t)
+    V, Fc = lathe([(.0, .10), (.033, .10), (.033, .56), (.0, .56)], 16, closed=False)
+    ob = add("driveshaft", V, Fc, "metal", True, 40); ob.data.transform(Matrix.Translation((XR, 0, .345))); mirror(ob)
+
+
+def wheel(tag, x, y, R, W, mat_side=1):
+    """One wheel around the Y axis with the outside at +y. Pivot at the hub, so it can spin and come off."""
+    h = W / 2; rr = .236; n = 72
+    # tyre: gently crowned tread, tight shoulder, bulged wall tucking into the rim
+    prof = [(rr, -h * .80), (rr + .012, -h * .90), (rr + .040, -h * .985), (R - .055, -h * 1.0), (R - .026, -h * .965), (R - .009, -h * .885), (R - .003, -h * .76),
+            (R, -h * .40), (R + .0008, 0), (R, h * .40), (R - .003, h * .76), (R - .009, h * .885), (R - .026, h * .965), (R - .055, h * 1.0), (rr + .040, h * .985), (rr + .012, h * .90), (rr, h * .80)]
+    root = bpy.data.objects.new(f"wheel_{tag}", None); COL.objects.link(root); root.location = (x, y, R)
+    def part(nm, V, Fc, mat, ang=40):
+        ob = add(f"{nm}_{tag}", V, Fc, mat, True, ang); ob.parent = root; return ob
+    V, Fc = lathe(prof, n, closed=False); part("tyre", V, Fc, "rubber", 60)
+    # compound ring printed on the wall
+    V, Fc = lathe([(R - .050, h * 1.004), (R - .040, h * .999), (R - .038, h * .997)], n, closed=False)
+    # rim barrel with a rolled lip
+    V, Fc = lathe([(rr + .010, h * .86), (rr + .013, h * .905), (rr + .004, h * .925), (rr - .010, h * .90), (rr - .016, h * .80), (rr - .024, h * .30), (rr - .020, -h * .85), (rr + .010, -h * .86)], n, closed=False)
+    part("barrel", V, Fc, "rim", 35)
+    # face: ten slim spokes that split in two towards the lip
+    bm = bmesh.new()
+    zf = h * .78; ns = 10
+    for i in range(ns):
+        a = 2 * math.pi * i / ns
+        for s in (-1, 1):
+            pts = []
+            for rad, off, wd, d in ((.040, .004, .013, zf - .050), (.110, .009, .0085, zf - .018), (.170, .020, .0075, zf - .002), (rr - .012, .034, .0085, zf + .006)):
+                for o in (-1, 1):
+                    for dz in (0, -.022):
+                        ang = a + s * (off + o * wd * (1 if o * s > 0 else .8)) / rad
+                        pts.append(bm.verts.new((rad * math.cos(ang), d + dz, rad * math.sin(ang))))
+            for k in range(3):
+                q = pts[k * 4:k * 4 + 8]
+                for f in ((0, 2, 6, 4), (1, 5, 7, 3), (0, 4, 5, 1), (2, 3, 7, 6)):
+                    bm.faces.new([q[j] for j in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("spokes"); bm.to_mesh(me); bm.free(); me.materials.append(MATS["rim"])
+    sp = bpy.data.objects.new(f"spokes_{tag}", me); COL.objects.link(sp); bevel(sp, .0022, 2, 30); soft(sp, 40); sp.parent = root
+    V, Fc = lathe([(0, zf - .03), (.050, zf - .032), (.056, zf - .044), (.056, zf - .075), (0, zf - .075)], 40, closed=False); part("hub", V, Fc, "rim", 30)
+    V, Fc = lathe([(0, zf + .012), (.020, zf + .012), (.026, zf + .006), (.028, zf - .032), (0, zf - .034)], 6, closed=False); part("nut", V, Fc, "band", 20)
+    # brake disc behind the spokes, and the carbon drum that hides the inside
+    V, Fc = lathe([(.085, h * .28), (.168, h * .28), (.170, h * .24), (.170, h * .06), (.168, h * .02), (.085, h * .02)], 56); part("disc", V, Fc, "disc", 30)
+    V, Fc = lathe([(.0, h * .0), (.205, h * .0), (.208, -h * .1), (.208, -h * .92), (.19, -h * 1.02), (0, -h * 1.02)], 48, closed=False)
+    d = add(f"drum_{tag}", V, Fc, "carbon", True, 30); d.data.transform(Matrix.Translation((x, y, R)))
+    return root
+
+
+def wheels():
+    for tag, x, y, R, W in (("FL", XF, YF, RF, WF), ("RL", XR, YR, RR, WR)):
+        root = wheel(tag, x, y, R, W)
+        t2 = tag[0] + "R"
+        r2 = bpy.data.objects.new(f"wheel_{t2}", None); COL.objects.link(r2); r2.location = (x, -y, R)
+        for ch in list(root.children) + [bpy.data.objects[f"drum_{tag}"]]:
+            me = ch.data.copy()
+            bm = bmesh.new(); bm.from_mesh(me)
+            for v in bm.verts: v.co.y = -v.co.y
+            bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+            o = bpy.data.objects.new(ch.name.replace(tag, t2), me); COL.objects.link(o)
+            if ch.parent: o.parent = r2
+    # brake scoops on the inside of the front wheels
+    ol = rounded([(1.93, .25), (1.95, .45), (1.80, .52), (1.62, .50), (1.60, .24)], .05)
+    plate("scoop", ol, .035, lambda u, v, w: (u, YF - WF / 2 - .025 + w, v), "carbon", .008)
+    ol = rounded([(-1.46, .24), (-1.45, .46), (-1.58, .53), (-1.80, .50), (-1.80, .24)], .05)
+    plate("scoopR", ol, .03, lambda u, v, w: (u, YR - WR / 2 - .02 + w, v), "carbon", .008)
+
+
+def details():
+    # mirrors on slim stalks
+    S = Field((.40, .72), .74, (.60, .78), .005)
+    f = S.loft([(.655, .590, .058, .682, .706, .730, 3, 3), (.60, .590, .074, .672, .706, .740, 3.4, 3.4), (.560, .590, .076, .671, .706, .741, 3.6, 3.6)], cap=.008)
+    m = S.mesh(f, "mirrors", 2600); m.data.materials.append(MATS["wing"])
+    g = add("mirror_glass", *box((.003, .128, .050)), "mirror"); g.data.transform(Matrix.Translation((.5575, .590, .706))); mirror(g)
+    strut("mstalk1", (.60, .325, .610), (.60, .545, .690), .030, .009); strut("mstalk2", (.59, .600, .600), (.59, .600, .680), .030, .008)
+    # T-camera and roll-hoop blade
+    S2 = Field((-.50, -.12), .20, (.93, 1.06), .005)
+    f = S2.loft([(-.19, 0, .115, 1.0, 1.012, 1.024, 2.4, 2.4), (-.26, 0, .125, .994, 1.012, 1.030, 2.6, 2.6), (-.33, 0, .118, 1.002, 1.012, 1.022, 2.2, 2.2)], cap=.008)
+    f = smin(f, S2.loft([(-.21, 0, .014, .94, .97, 1.01, 2, 2), (-.33, 0, .018, .94, .97, 1.01, 2, 2)], cap=.005), .02)
+    c = S2.mesh(f, "tcam", 1800); c.data.materials.append(MATS["band"])
+    # antennae, pitot, nose cameras
+    strut("pitot", (1.30, 0, .55), (1.33, 0, .665), .012, .006, "carbon", (1.3, .8), False); strut("pitot2", (1.33, 0, .662), (1.42, 0, .664), .006, .006, "metal", (1, 1), False)
+    for x in (.98, 1.12): strut(f"ant{x}", (x, 0, .57), (x - .012, 0, .655), .024, .004, "black", (1, .5), False)
+    ob = add("nosecam", *box((.075, .036, .030)), "black"); bevel(ob, .008, 2); ob.data.transform(Matrix.Translation((1.98, .158, .345))); mirror(ob)
+    # winglets beside the cockpit
+    wing("canard", [(.30, 1.02, .520, .16, -6), (.40, .96, .535, .10, -6)], "carbon", .06, .02, 8, 4)
+
+
+body = build_body()
+for r, nm in ((INLET, "duct_pod"), (AIRIN, "duct_air")):
+    o = tube_from_rows(r, nm)
+    if nm == "duct_pod": mirror(o)
+cockpit(); small_sculpts(); front_wing(); rear_wing(); floor(); suspension(); wheels(); details()
+
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "finish.py")).read())

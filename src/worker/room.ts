@@ -25,13 +25,19 @@ interface RoomState {
   createdAt?: number;
 }
 
-// Friends get these; "you" is always drawn in the site's orange and the AI in cobalt, so neither is here.
-const COLORS = ["#0F8B6F", "#C2185B", "#7B3FB3", "#B8860B", "#00838F", "#8D5A2B", "#5C6BC0", "#D84315"];
+// Friends get these. "You" is always yellow and BOX-1 is always violet, so neither is here.
+const COLORS = ["#2fbf95", "#ff7a59", "#5bb8f0", "#f28bb8", "#9bd13c", "#d9a37a", "#4fd3d8", "#c9c7de"];
 export const RADIO = ["Box, box!", "Stay out", "Good call", "That's a mistake", "Undercut's on", "Push now", "Copy", "Tyres are gone"];
 
 export function roomCode() {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => a[b % a.length]).join("");
+}
+
+/** The browser keeps a secret; everyone else, including /state, only ever sees this hash of it. Matches publicId() in client/play/me.ts. */
+export async function publicId(key: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`pit-wall:${key}`));
+  return Array.from(new Uint8Array(d).slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 const clean = (s: unknown) => String(s ?? "").replace(/[^\p{L}\p{N} _.'-]/gu, "").trim().slice(0, 16);
@@ -78,16 +84,19 @@ export class RaceRoom extends DurableObject<Env> {
     let m: any;
     try { m = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)); } catch { return; }
     if (m.t === "hello") {
-      const pid = String(m.pid ?? crypto.randomUUID()).slice(0, 40);
-      ws.serializeAttachment({ pid });
+      const key = String(m.key ?? "");
+      if (key.length < 16 || key.length > 80) { ws.send(JSON.stringify({ t: "error", msg: "Reload the page to join" })); return; }
+      const pid = await publicId(key);
       let p = s.players.find((x) => x.pid === pid);
       if (!p) {
+        if (s.status !== "lobby") { ws.send(JSON.stringify({ t: "error", msg: "This race has already started" })); return; }
         if (s.players.length >= 8) { ws.send(JSON.stringify({ t: "error", msg: "Room is full" })); return; }
         const used = new Set(s.players.map((x) => x.color));
         p = { pid, name: clean(m.name) || "Player", color: COLORS.find((c) => !used.has(c)) ?? COLORS[s.players.length % COLORS.length], host: !s.players.some((x) => x.host), stops: [], online: true, joinedAt: Date.now() };
         s.players.push(p);
         if (s.players.length > 1) this.broadcast({ t: "joined", pid: p.pid, name: p.name });
       } else { p.online = true; if (clean(m.name)) p.name = clean(m.name); }
+      ws.serializeAttachment({ pid });
       await this.save();
       this.broadcast(this.publicState());
       return;
@@ -97,7 +106,7 @@ export class RaceRoom extends DurableObject<Env> {
     if (!me) return;
     if (m.t === "start" && me.host && s.status === "lobby") {
       s.status = "running";
-      s.startAt = Date.now() + 4000; // countdown
+      s.startAt = Date.now() + 4200; // five lights
       await this.save();
       await this.ctx.storage.setAlarm(s.startAt + s.laps * s.msPerLap + 1500);
       this.broadcast(this.publicState());
@@ -110,7 +119,7 @@ export class RaceRoom extends DurableObject<Env> {
       const inLap = p - Math.floor(p) < 0.85 ? cur : cur + 1; // too late in the lap to make the pit entry
       const cmp = String(m.cmp ?? "M").toUpperCase()[0] as Compound;
       const last = me.stops[me.stops.length - 1]?.lap ?? 0;
-      if (!"SMHIW".includes(cmp) || inLap >= s.laps || inLap - last < 2) { ws.send(JSON.stringify({ t: "error", msg: "Can't box now" })); return; }
+      if (!"SMHIW".includes(cmp) || inLap >= s.laps || inLap - last < 2) { ws.send(JSON.stringify({ t: "error", msg: "You can't pit now" })); return; }
       me.stops.push({ lap: inLap, cmp });
       await this.save();
       this.broadcast({ t: "stop", pid: me.pid, name: me.name, lap: inLap, cmp });
@@ -153,7 +162,8 @@ export class RaceRoom extends DurableObject<Env> {
     const s = await this.load();
     const pid = (ws.deserializeAttachment() as { pid?: string } | null)?.pid;
     const p = s?.players.find((x) => x.pid === pid);
-    if (p) { p.online = false; await this.save(); this.broadcast(this.publicState()); }
+    const elsewhere = this.ctx.getWebSockets().some((o) => o !== ws && (o.deserializeAttachment() as { pid?: string } | null)?.pid === pid);
+    if (p && !elsewhere) { p.online = false; await this.save(); this.broadcast(this.publicState()); }
   }
 
   async alarm() {

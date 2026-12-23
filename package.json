@@ -1,7 +1,7 @@
 {
   "name": "pitwall",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
     "typecheck": "tsc -b",
-    "car": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python scripts/blender/build_car.py -- --glb public/models/car.glb",
+    "car": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python scripts/blender/build_car.py -- --glb public/models/car.glb && sips -s format jpeg -s formatOptions 88 public/models/shadow.png --out public/models/shadow.jpg && rm public/models/shadow.png",
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {

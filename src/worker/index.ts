@@ -9,7 +9,7 @@ export { RaceRoom } from "./room";
 import { roomCode } from "./room";
 
 export interface Env extends LlmEnv, JevEnv {
-  AI: Ai; DB: D1Database; ASSETS: Fetcher; ROOMS: DurableObjectNamespace;
+  AI: Ai; RL_AI?: RateLimit; RL_WRITE?: RateLimit; DB: D1Database; ASSETS: Fetcher; ROOMS: DurableObjectNamespace;
 }
 
 const json = (v: unknown, init: ResponseInit = {}) =>
@@ -34,6 +34,14 @@ async function sha(s: string) {
 }
 
 const code = roomCode;
+/** Goes into every cache key. Change it when the race data or the models change, so old answers are never served against new data. */
+const DATA = "2026-12";
+/** Per-visitor limits, held at the edge so a refused request costs nothing. Absent in tests, in which case everyone passes. */
+async function limited(req: Request, rl?: RateLimit) {
+  if (!rl) return false;
+  try { return !(await rl.limit({ key: req.headers.get("cf-connecting-ip") ?? "anon" })).success; } catch { return false; }
+}
+const slowDown = () => json({ error: "Too many requests. Wait a minute and try again." }, { status: 429, headers: { "retry-after": "60" } });
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -46,13 +54,14 @@ export default {
         return json({ ok: true, pool: poolStatus(env), jev: !!env.TYPESAFE_API_KEY, tools: Object.keys(TOOLS) });
       }
 
+      if (req.method === "POST" && (p.startsWith("/api/engineer") || p === "/api/ask" || p === "/api/jev") && (await limited(req, env.RL_AI))) return slowDown();
+      if (req.method === "POST" && (p === "/api/score" || p === "/api/room") && (await limited(req, env.RL_WRITE))) return slowDown();
+
       if (p === "/api/engineer" && req.method === "POST") {
-        const b = await req.json<EngineerReq & { nocache?: boolean }>();
-        const key = await sha(JSON.stringify([b.race_id, b.lap, b.driver, b.stops ?? null, b.prefer ?? null]));
-        if (!b.nocache) {
-          const hit = await env.DB.prepare("SELECT v FROM engineer_cache WHERE k = ?").bind(key).first<{ v: string }>().catch(() => null);
-          if (hit) return json({ ...JSON.parse(hit.v), cached: true });
-        }
+        const b = await req.json<EngineerReq>();
+        const key = await sha(JSON.stringify([DATA, b.race_id, b.lap, b.driver, b.stops ?? null, b.prefer ?? null]));
+        const hit = await env.DB.prepare("SELECT v FROM engineer_cache WHERE k = ?").bind(key).first<{ v: string }>().catch(() => null);
+        if (hit) return json({ ...JSON.parse(hit.v), cached: true });
         const r = await engineer(env, b);
         ctx.waitUntil((async () => {
           try {
@@ -66,7 +75,7 @@ export default {
 
       if (p === "/api/engineer/stream" && req.method === "POST") {
         const b = await req.json<EngineerReq>();
-        const key = await sha(JSON.stringify([b.race_id, b.lap, b.driver, b.stops ?? null, b.prefer ?? null]));
+        const key = await sha(JSON.stringify([DATA, b.race_id, b.lap, b.driver, b.stops ?? null, b.prefer ?? null]));
         return sse(ctx, async (send) => {
           const hit = await env.DB.prepare("SELECT v FROM engineer_cache WHERE k = ?").bind(key).first<{ v: string }>().catch(() => null);
           if (hit) { send("final", { ...JSON.parse(hit.v), cached: true }); return; }
@@ -85,7 +94,7 @@ export default {
         const q = String(b.question ?? "").trim().slice(0, 300);
         if (q.length < 3) return json({ error: "Ask a question" }, { status: 400 });
         const norm = q.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ");
-        const key = "ask:" + (await sha(JSON.stringify([b.race_id, Math.floor(b.lap), b.driver, norm])));
+        const key = "ask:" + (await sha(JSON.stringify([DATA, b.race_id, Math.floor(b.lap), b.driver, norm])));
         const who = await sha((req.headers.get("cf-connecting-ip") ?? "anon") + new Date().toISOString().slice(0, 10));
         return sse(ctx, async (send) => {
           const hit = await env.DB.prepare("SELECT v FROM engineer_cache WHERE k = ?").bind(key).first<{ v: string }>().catch(() => null);
@@ -136,21 +145,19 @@ export default {
         const q = driver
           ? env.DB.prepare("SELECT name, driver, mode, delta, finish_pos, real_pos, stops, created_at FROM scores WHERE race_id = ? AND driver = ? AND legal = 1 ORDER BY delta ASC LIMIT 20").bind(race, driver)
           : env.DB.prepare("SELECT name, driver, mode, delta, finish_pos, real_pos, stops, created_at FROM scores WHERE race_id = ? AND legal = 1 ORDER BY delta ASC LIMIT 20").bind(race);
-        const g = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN ai_delta IS NOT NULL AND delta < ai_delta THEN 1 ELSE 0 END) AS beat_ai FROM scores").first();
-        return json({ rows: (await q.all()).results, global: g });
+        return json({ rows: (await q.all()).results });
       }
 
       if (p === "/api/score" && req.method === "POST") {
         // The server re-scores the strategy itself — clients only send their calls.
-        const b = await req.json<{ race: number; driver: string; name: string; stops: { lap: number; cmp: Compound }[]; ai?: { lap: number; cmp: Compound }[] }>();
+        const b = await req.json<{ race: number; driver: string; name: string; stops: { lap: number; cmp: Compound }[] }>();
         const pack = await loadPack(env, b.race);
         const ci = carIndex(pack, b.driver);
-        const stops = (b.stops ?? []).slice(0, 8).filter((s) => s.lap > 0 && s.lap < pack.laps && "SMHIW".includes(s.cmp));
+        const stops = (b.stops ?? []).slice(0, 8).filter((s) => Number.isInteger(s.lap) && s.lap > 0 && s.lap < pack.laps && "SMHIW".includes(s.cmp));
         const r = simulate(pack, ci, { stops });
-        const ai = b.ai ? simulate(pack, ci, { stops: b.ai.slice(0, 8) }) : null;
         const name = String(b.name ?? "Anon").replace(/[^\p{L}\p{N} _.-]/gu, "").slice(0, 16) || "Anon";
-        await env.DB.prepare("INSERT INTO scores (race_id, driver, name, mode, stops, delta, finish_pos, real_pos, ai_delta, legal) VALUES (?,?,?,?,?,?,?,?,?,?)")
-          .bind(b.race, pack.cars[ci].code, name, "solo", JSON.stringify(stops), r.delta, r.finishPos, pack.cars[ci].result.pos, ai?.delta ?? null, r.legal ? 1 : 0).run();
+        await env.DB.prepare("INSERT INTO scores (race_id, driver, name, mode, stops, delta, finish_pos, real_pos, legal) VALUES (?,?,?,?,?,?,?,?,?)")
+          .bind(b.race, pack.cars[ci].code, name, "solo", JSON.stringify(stops), r.delta, r.finishPos, pack.cars[ci].result.pos, r.legal ? 1 : 0).run();
         const rank = await env.DB.prepare("SELECT COUNT(*) AS better FROM scores WHERE race_id = ? AND driver = ? AND legal = 1 AND delta < ?").bind(b.race, pack.cars[ci].code, r.delta).first<{ better: number }>();
         return json({ delta: r.delta, finish: r.finishPos, legal: r.legal, note: r.note, rank: (rank?.better ?? 0) + 1 });
       }

@@ -1,5 +1,5 @@
 {
- "generated": "2026-10-29T09:07:12.189Z",
+ "generated": "2026-12-23T21:59:42.913Z",
  "testYear": 2026,
  "testRaces": [
   {
@@ -97,7 +97,14 @@
     "calls": 0,
     "stops": 547,
     "meanTiming": null,
-    "compoundAcc": null
+    "compoundAcc": null,
+    "compoundN": 0,
+    "alwaysHard": null
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.19378427787934185,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
     "precision": 0,
@@ -134,7 +141,7 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.000049273896424554006
+   "msPerCall": 0.00005286220765902386
   },
   "tyre-life": {
    "label": "Tyre-life rule",
@@ -146,7 +153,14 @@
     "calls": 365,
     "stops": 547,
     "meanTiming": -0.3770491803278688,
-    "compoundAcc": 0.45901639344262296
+    "compoundAcc": 0.45901639344262296,
+    "compoundN": 61,
+    "alwaysHard": 0.5409836065573771
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.5904936014625228,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
     "precision": 0.06431790249897583,
@@ -183,28 +197,35 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.0005086433785275727
+   "msPerCall": 0.0004742309449330658
   },
   "engine": {
    "label": "Strategy engine",
    "kind": "engine",
    "event": {
-    "precision": 0.2194513715710723,
-    "recall": 0.15173674588665448,
-    "f1": 0.1794175806629902,
-    "calls": 401,
+    "precision": 0.2243436754176611,
+    "recall": 0.15539305301645337,
+    "f1": 0.18360851630990546,
+    "calls": 419,
     "stops": 547,
-    "meanTiming": -0.5421686746987951,
-    "compoundAcc": 0.2289156626506024
+    "meanTiming": -0.49411764705882355,
+    "compoundAcc": 0.2823529411764706,
+    "compoundN": 85,
+    "alwaysHard": 0.5058823529411764
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.38939670932358317,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
-    "precision": 0.04889112903225806,
-    "recall": 0.17636363636363636,
-    "f1": 0.07655880031570639,
-    "tp": 97,
-    "fp": 1887,
-    "fn": 453,
-    "tn": 17702
+    "precision": 0.053837342497136315,
+    "recall": 0.1709090909090909,
+    "f1": 0.0818815331010453,
+    "tp": 94,
+    "fp": 1652,
+    "fn": 456,
+    "tn": 17937
    },
    "byCategory": {
     "planned": {
@@ -217,7 +238,7 @@
     },
     "reactive": {
      "n": 69,
-     "recall": 0.2028985507246377
+     "recall": 0.2318840579710145
     },
     "damage": {
      "n": 8,
@@ -232,33 +253,40 @@
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.2627630997070455
+   "msPerCall": 0.2672470953870697
   },
   "gbm-pure": {
    "label": "Learned model (GBM only)",
    "kind": "ml",
    "event": {
-    "precision": 0.3173996175908222,
-    "recall": 0.29250457038391225,
-    "f1": 0.30444401141665045,
-    "calls": 523,
+    "precision": 0.35989717223650386,
+    "recall": 0.25045703839122485,
+    "f1": 0.2953654724230595,
+    "calls": 389,
     "stops": 547,
-    "meanTiming": -0.79375,
-    "compoundAcc": 0.39375
+    "meanTiming": -0.7007299270072993,
+    "compoundAcc": 0.39416058394160586,
+    "compoundN": 137,
+    "alwaysHard": 0.5328467153284672
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.38939670932358317,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
-    "precision": 0.14276048714479025,
-    "recall": 0.3836363636363636,
-    "f1": 0.20808678500986194,
-    "tp": 211,
-    "fp": 1267,
-    "fn": 339,
-    "tn": 18322
+    "precision": 0.1676829268292683,
+    "recall": 0.3,
+    "f1": 0.21512385919165583,
+    "tp": 165,
+    "fp": 819,
+    "fn": 385,
+    "tn": 18770
    },
    "byCategory": {
     "planned": {
      "n": 368,
-     "recall": 0.266304347826087
+     "recall": 0.22554347826086957
     },
     "safety-car": {
      "n": 72,
@@ -266,7 +294,7 @@
     },
     "reactive": {
      "n": 69,
-     "recall": 0.5362318840579711
+     "recall": 0.43478260869565216
     },
     "damage": {
      "n": 8,
@@ -274,48 +302,55 @@
     },
     "weather": {
      "n": 16,
-     "recall": 0.125
+     "recall": 0
     },
     "late": {
      "n": 14,
-     "recall": 0
+     "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.27904729301354464
+   "msPerCall": 0.2774457517255104
   },
   "gbm": {
    "label": "Learned model (GBM + engine)",
    "kind": "ml",
    "event": {
-    "precision": 0.3591549295774648,
-    "recall": 0.2742230347349177,
-    "f1": 0.31099457283980736,
-    "calls": 426,
+    "precision": 0.3638814016172507,
+    "recall": 0.24314442413162707,
+    "f1": 0.29150566613631196,
+    "calls": 371,
     "stops": 547,
-    "meanTiming": -0.88,
-    "compoundAcc": 0.3933333333333333
+    "meanTiming": -0.7518796992481203,
+    "compoundAcc": 0.3684210526315789,
+    "compoundN": 133,
+    "alwaysHard": 0.5714285714285714
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.38939670932358317,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
-    "precision": 0.15670910871694418,
-    "recall": 0.2909090909090909,
-    "f1": 0.20369191597708464,
-    "tp": 160,
-    "fp": 861,
-    "fn": 390,
-    "tn": 18728
+    "precision": 0.17777777777777778,
+    "recall": 0.27636363636363637,
+    "f1": 0.21637010676156584,
+    "tp": 152,
+    "fp": 703,
+    "fn": 398,
+    "tn": 18886
    },
    "byCategory": {
     "planned": {
      "n": 368,
-     "recall": 0.23097826086956522
+     "recall": 0.1956521739130435
     },
     "safety-car": {
      "n": 72,
-     "recall": 0.3888888888888889
+     "recall": 0.3611111111111111
     },
     "reactive": {
      "n": 69,
-     "recall": 0.5362318840579711
+     "recall": 0.4927536231884058
     },
     "damage": {
      "n": 8,
@@ -327,44 +362,51 @@
     },
     "late": {
      "n": 14,
-     "recall": 0
+     "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.27900664437162137
+   "msPerCall": 0.2827706172103898
   },
   "box-1": {
    "label": "BOX-1 (our decision model)",
    "kind": "decision-model",
    "event": {
-    "precision": 0.3326923076923077,
-    "recall": 0.2961608775137112,
-    "f1": 0.3133654980404873,
-    "calls": 520,
+    "precision": 0.3872832369942196,
+    "recall": 0.23948811700182815,
+    "f1": 0.2959603452926895,
+    "calls": 346,
     "stops": 547,
-    "meanTiming": -0.6111111111111112,
-    "compoundAcc": 0.5493827160493827
+    "meanTiming": -0.6030534351145038,
+    "compoundAcc": 0.5725190839694656,
+    "compoundN": 131,
+    "alwaysHard": 0.5877862595419847
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.5941499085923218,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
-    "precision": 0.11796087729697688,
-    "recall": 0.3618181818181818,
-    "f1": 0.1779168529280286,
-    "tp": 199,
-    "fp": 1488,
-    "fn": 351,
-    "tn": 18101
+    "precision": 0.14181818181818182,
+    "recall": 0.21272727272727274,
+    "f1": 0.17018181818181818,
+    "tp": 117,
+    "fp": 708,
+    "fn": 433,
+    "tn": 18881
    },
    "byCategory": {
     "planned": {
      "n": 368,
-     "recall": 0.20380434782608695
+     "recall": 0.1331521739130435
     },
     "safety-car": {
      "n": 72,
-     "recall": 0.3888888888888889
+     "recall": 0.4444444444444444
     },
     "reactive": {
      "n": 69,
-     "recall": 0.6086956521739131
+     "recall": 0.4782608695652174
     },
     "damage": {
      "n": 8,
@@ -379,28 +421,35 @@
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.28169681002036956
+   "msPerCall": 0.2868282177367317
   },
   "hybrid": {
    "label": "Hybrid (learned timing + engine)",
    "kind": "ml",
    "event": {
-    "precision": 0.3254901960784314,
-    "recall": 0.3016453382084095,
-    "f1": 0.31311445425030865,
-    "calls": 510,
+    "precision": 0.3416149068322981,
+    "recall": 0.2979890310786106,
+    "f1": 0.31831415992046586,
+    "calls": 483,
     "stops": 547,
-    "meanTiming": -0.7212121212121212,
-    "compoundAcc": 0.3515151515151515
+    "meanTiming": -0.6073619631901841,
+    "compoundAcc": 0.34355828220858897,
+    "compoundN": 163,
+    "alwaysHard": 0.5521472392638037
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.38939670932358317,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
-    "precision": 0.1259360108917631,
-    "recall": 0.33636363636363636,
-    "f1": 0.18325903912828131,
-    "tp": 185,
-    "fp": 1284,
-    "fn": 365,
-    "tn": 18305
+    "precision": 0.1421875,
+    "recall": 0.33090909090909093,
+    "f1": 0.1989071038251366,
+    "tp": 182,
+    "fp": 1098,
+    "fn": 368,
+    "tn": 18491
    },
    "byCategory": {
     "planned": {
@@ -409,11 +458,11 @@
     },
     "safety-car": {
      "n": 72,
-     "recall": 0.4027777777777778
+     "recall": 0.3472222222222222
     },
     "reactive": {
      "n": 69,
-     "recall": 0.5362318840579711
+     "recall": 0.5507246376811594
     },
     "damage": {
      "n": 8,
@@ -425,31 +474,38 @@
     },
     "late": {
      "n": 14,
-     "recall": 0.07142857142857142
+     "recall": 0.14285714285714285
     }
    },
-   "msPerCall": 0.2839322446000196
+   "msPerCall": 0.28723618983066795
   },
   "hybrid-box1": {
    "label": "Hybrid + BOX-1 tyre choice",
    "kind": "ml",
    "event": {
-    "precision": 0.3254901960784314,
-    "recall": 0.3016453382084095,
-    "f1": 0.31311445425030865,
-    "calls": 510,
+    "precision": 0.3416149068322981,
+    "recall": 0.2979890310786106,
+    "f1": 0.31831415992046586,
+    "calls": 483,
     "stops": 547,
-    "meanTiming": -0.7212121212121212,
-    "compoundAcc": 0.5818181818181818
+    "meanTiming": -0.6073619631901841,
+    "compoundAcc": 0.5705521472392638,
+    "compoundN": 163,
+    "alwaysHard": 0.5521472392638037
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.4789762340036563,
+    "alwaysHard": 0.49725776965265084
    },
    "lap": {
-    "precision": 0.1259360108917631,
-    "recall": 0.33636363636363636,
-    "f1": 0.18325903912828131,
-    "tp": 185,
-    "fp": 1284,
-    "fn": 365,
-    "tn": 18305
+    "precision": 0.1421875,
+    "recall": 0.33090909090909093,
+    "f1": 0.1989071038251366,
+    "tp": 182,
+    "fp": 1098,
+    "fn": 368,
+    "tn": 18491
    },
    "byCategory": {
     "planned": {
@@ -458,11 +514,11 @@
     },
     "safety-car": {
      "n": 72,
-     "recall": 0.4027777777777778
+     "recall": 0.3472222222222222
     },
     "reactive": {
      "n": 69,
-     "recall": 0.5362318840579711
+     "recall": 0.5507246376811594
     },
     "damage": {
      "n": 8,
@@ -474,68 +530,131 @@
     },
     "late": {
      "n": 14,
-     "recall": 0.07142857142857142
+     "recall": 0.14285714285714285
     }
    },
-   "msPerCall": 0.2825366501315859
+   "msPerCall": 0.28729577357366387
   }
+ },
+ "bootstrap": {
+  "f1": {
+   "tyre-life": [
+    0.07915567282321899,
+    0.2040332147093713
+   ],
+   "engine": [
+    0.13088330109606705,
+    0.24386246837759143
+   ],
+   "gbm-pure": [
+    0.238150788507237,
+    0.3443847253256034
+   ],
+   "gbm": [
+    0.23712574850299403,
+    0.3414192109298759
+   ],
+   "box-1": [
+    0.23506422219782633,
+    0.3530238312847009
+   ],
+   "hybrid": [
+    0.2705262759064903,
+    0.358257477243173
+   ],
+   "hybrid-box1": [
+    0.2705262759064903,
+    0.358257477243173
+   ]
+  },
+  "diff": {
+   "hybrid|tyre-life": [
+    0.11359483163412182,
+    0.2531432109359302
+   ],
+   "hybrid|gbm-pure": [
+    -0.019245405549672745,
+    0.07833140284510823
+   ],
+   "hybrid|engine": [
+    0.0837659665056325,
+    0.1821325995235778
+   ],
+   "hybrid|box-1": [
+    -0.012451197839017714,
+    0.05636049527344522
+   ],
+   "box-1|tyre-life": [
+    0.1021801261194093,
+    0.22294103254220704
+   ],
+   "box-1|engine": [
+    0.07144563611409921,
+    0.15465672810050587
+   ],
+   "box-1|gbm-pure": [
+    -0.06499126967927116,
+    0.08377080856663865
+   ]
+  },
+  "samples": 4000
  },
  "closedLoop": {
   "tyre-life": {
    "cars": 252,
    "illegal": 0,
-   "beatRate": 0.4642857142857143,
-   "meanGain": 0.5125101011904549,
-   "medianGain": 0.26756250000016735,
-   "meanPosGain": 0.5595238095238095
+   "beatRate": 0.5436507936507936,
+   "meanGain": 2.4272001130952274,
+   "medianGain": 1.4380950000004304,
+   "meanPosGain": 0.6984126984126984
   },
   "engine": {
    "cars": 252,
    "illegal": 0,
-   "beatRate": 0.6984126984126984,
-   "meanGain": 11.61813050198408,
-   "medianGain": 9.012018999999782,
-   "meanPosGain": 1.2619047619047619
+   "beatRate": 0.6428571428571429,
+   "meanGain": 7.369966865079339,
+   "medianGain": 6.307859999999891,
+   "meanPosGain": 1.1349206349206349
   },
   "gbm-pure": {
    "cars": 252,
-   "illegal": 3,
-   "beatRate": 0.4899598393574297,
-   "meanGain": 4.679267638554201,
-   "medianGain": 0.3454439999995884,
-   "meanPosGain": 0.7228915662650602
+   "illegal": 26,
+   "beatRate": 0.35398230088495575,
+   "meanGain": -1.8235683141592824,
+   "medianGain": -2.2704960000000938,
+   "meanPosGain": 0.27876106194690264
   },
   "gbm": {
    "cars": 252,
-   "illegal": 11,
-   "beatRate": 0.4605809128630705,
-   "meanGain": 4.172678421161832,
-   "medianGain": 0,
-   "meanPosGain": 0.6099585062240664
+   "illegal": 10,
+   "beatRate": 0.39669421487603307,
+   "meanGain": -0.6654192210743839,
+   "medianGain": -0.9718489999995654,
+   "meanPosGain": 0.17355371900826447
   },
   "box-1": {
    "cars": 252,
    "illegal": 0,
-   "beatRate": 0.373015873015873,
-   "meanGain": -2.5385370654761976,
-   "medianGain": -1.6825699999999415,
-   "meanPosGain": 0.07142857142857142
+   "beatRate": 0.42063492063492064,
+   "meanGain": -1.1451199126983724,
+   "medianGain": -0.05159000000003289,
+   "meanPosGain": 0.3611111111111111
   },
   "hybrid": {
    "cars": 252,
    "illegal": 0,
-   "beatRate": 0.4880952380952381,
-   "meanGain": 4.925005295634917,
-   "medianGain": 0.1329569999998057,
-   "meanPosGain": 0.7063492063492064
+   "beatRate": 0.4444444444444444,
+   "meanGain": 0.8923500674602962,
+   "medianGain": -0.16877600000043458,
+   "meanPosGain": 0.42063492063492064
   },
   "hybrid-box1": {
    "cars": 252,
    "illegal": 0,
-   "beatRate": 0.4126984126984127,
-   "meanGain": 0.32307951587301703,
-   "medianGain": -0.33982000000014523,
-   "meanPosGain": 0.4126984126984127
+   "beatRate": 0.43253968253968256,
+   "meanGain": 1.1756958253968042,
+   "medianGain": -0.041766000000279746,
+   "meanPosGain": 0.49603174603174605
   }
  },
  "examples": {
@@ -2266,13 +2385,6 @@
    },
    {
     "race": 11234,
-    "code": "PER",
-    "lap": 42,
-    "kind": "miss",
-    "cat": "planned"
-   },
-   {
-    "race": 11234,
     "code": "ANT",
     "lap": 34,
     "kind": "false"
@@ -2280,7 +2392,7 @@
    {
     "race": 11234,
     "code": "ANT",
-    "lap": 41,
+    "lap": 40,
     "kind": "false"
    },
    {
@@ -2362,7 +2474,7 @@
    {
     "race": 11234,
     "code": "OCO",
-    "lap": 33,
+    "lap": 32,
     "kind": "false"
    },
    {
@@ -2394,12 +2506,6 @@
     "race": 11234,
     "code": "LIN",
     "lap": 40,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "LIN",
-    "lap": 43,
     "kind": "false"
    },
    {
@@ -2490,7 +2596,7 @@
    {
     "race": 11234,
     "code": "BEA",
-    "lap": 43,
+    "lap": 42,
     "kind": "false"
    },
    {
@@ -2545,7 +2651,7 @@
    {
     "race": 11245,
     "code": "HUL",
-    "lap": 32,
+    "lap": 31,
     "kind": "false"
    },
    {
@@ -2675,12 +2781,6 @@
    {
     "race": 11253,
     "code": "PER",
-    "lap": 26,
-    "kind": "false"
-   },
-   {
-    "race": 11253,
-    "code": "PER",
     "lap": 21,
     "kind": "miss",
     "cat": "planned"
@@ -2698,13 +2798,6 @@
     "lap": 21,
     "kind": "miss",
     "cat": "reactive"
-   },
-   {
-    "race": 11253,
-    "code": "ALO",
-    "lap": 23,
-    "kind": "miss",
-    "cat": "safety-car"
    },
    {
     "race": 11253,
@@ -2728,10 +2821,9 @@
    },
    {
     "race": 11253,
-    "code": "STR",
-    "lap": 24,
-    "kind": "miss",
-    "cat": "safety-car"
+    "code": "ALB",
+    "lap": 28,
+    "kind": "false"
    },
    {
     "race": 11253,
@@ -2796,6 +2888,12 @@
    {
     "race": 11253,
     "code": "COL",
+    "lap": 30,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "COL",
     "lap": 17,
     "kind": "miss",
     "cat": "planned"
@@ -2851,81 +2949,75 @@
    {
     "race": 11280,
     "code": "NOR",
+    "lap": 2,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "NOR",
     "lap": 7,
     "kind": "false"
    },
    {
     "race": 11280,
-    "code": "NOR",
-    "lap": 36,
+    "code": "VER",
+    "lap": 2,
     "kind": "false"
    },
    {
     "race": 11280,
-    "code": "NOR",
-    "lap": 27,
+    "code": "VER",
+    "lap": 6,
     "kind": "miss",
-    "cat": "reactive"
+    "cat": "safety-car"
    },
    {
     "race": 11280,
-    "code": "VER",
+    "code": "BOR",
+    "lap": 2,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "BOR",
+    "lap": 7,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "BOR",
     "lap": 14,
     "kind": "false"
    },
    {
     "race": 11280,
-    "code": "VER",
-    "lap": 23,
+    "code": "GAS",
+    "lap": 2,
     "kind": "false"
    },
    {
     "race": 11280,
-    "code": "VER",
-    "lap": 31,
+    "code": "PER",
+    "lap": 2,
     "kind": "false"
    },
    {
     "race": 11280,
-    "code": "BOR",
+    "code": "PER",
     "lap": 7,
     "kind": "false"
    },
    {
     "race": 11280,
-    "code": "BOR",
+    "code": "PER",
     "lap": 29,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "BOR",
-    "lap": 40,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "BOR",
-    "lap": 32,
     "kind": "miss",
     "cat": "reactive"
    },
    {
     "race": 11280,
-    "code": "PER",
-    "lap": 7,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "PER",
-    "lap": 38,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "PER",
-    "lap": 43,
+    "code": "ANT",
+    "lap": 2,
     "kind": "false"
    },
    {
@@ -2937,7 +3029,7 @@
    {
     "race": 11280,
     "code": "ANT",
-    "lap": 41,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -2950,7 +3042,19 @@
    {
     "race": 11280,
     "code": "ALO",
+    "lap": 2,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
     "lap": 7,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 22,
     "kind": "false"
    },
    {
@@ -2962,15 +3066,27 @@
    {
     "race": 11280,
     "code": "ALO",
-    "lap": 32,
+    "lap": 41,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "LEC",
+    "lap": 2,
     "kind": "false"
    },
    {
     "race": 11280,
-    "code": "ALO",
-    "lap": 41,
-    "kind": "miss",
-    "cat": "planned"
+    "code": "LEC",
+    "lap": 7,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "LEC",
+    "lap": 14,
+    "kind": "false"
    }
   ],
   "gbm-pure": [
@@ -3004,7 +3120,7 @@
    {
     "race": 11234,
     "code": "BOR",
-    "lap": 12,
+    "lap": 13,
     "kind": "false"
    },
    {
@@ -3030,18 +3146,6 @@
    {
     "race": 11234,
     "code": "GAS",
-    "lap": 40,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "GAS",
-    "lap": 46,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "GAS",
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
@@ -3049,19 +3153,7 @@
    {
     "race": 11234,
     "code": "PER",
-    "lap": 12,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "PER",
-    "lap": 34,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "PER",
-    "lap": 39,
+    "lap": 13,
     "kind": "false"
    },
    {
@@ -3097,6 +3189,12 @@
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LEC",
+    "lap": 13,
+    "kind": "false"
    },
    {
     "race": 11234,
@@ -3162,12 +3260,6 @@
    {
     "race": 11234,
     "code": "OCO",
-    "lap": 46,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "OCO",
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
@@ -3181,21 +3273,9 @@
    {
     "race": 11234,
     "code": "LIN",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "LIN",
     "lap": 17,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11234,
-    "code": "COL",
-    "lap": 31,
-    "kind": "false"
    },
    {
     "race": 11234,
@@ -3207,6 +3287,12 @@
     "race": 11234,
     "code": "COL",
     "lap": 38,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 42,
     "kind": "false"
    },
    {
@@ -3257,26 +3343,8 @@
    },
    {
     "race": 11234,
-    "code": "RUS",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "RUS",
-    "lap": 46,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
     "code": "BEA",
     "lap": 12,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "BEA",
-    "lap": 40,
     "kind": "false"
    },
    {
@@ -3323,19 +3391,6 @@
    },
    {
     "race": 11245,
-    "code": "HUL",
-    "lap": 32,
-    "kind": "false"
-   },
-   {
-    "race": 11245,
-    "code": "HUL",
-    "lap": 35,
-    "kind": "miss",
-    "cat": "planned"
-   },
-   {
-    "race": 11245,
     "code": "LAW",
     "lap": 9,
     "kind": "miss",
@@ -3358,13 +3413,26 @@
    {
     "race": 11245,
     "code": "LIN",
-    "lap": 32,
+    "lap": 34,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 39,
     "kind": "false"
    },
    {
     "race": 11245,
     "code": "LIN",
     "lap": 42,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "COL",
+    "lap": 32,
     "kind": "miss",
     "cat": "planned"
    },
@@ -3388,12 +3456,6 @@
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "BOT",
-    "lap": 41,
-    "kind": "false"
    },
    {
     "race": 11245,
@@ -3450,6 +3512,13 @@
    },
    {
     "race": 11253,
+    "code": "GAS",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
     "code": "PER",
     "lap": 18,
     "kind": "false"
@@ -3473,6 +3542,19 @@
     "lap": 22,
     "kind": "miss",
     "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "ALO",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "ALO",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "reactive"
    },
    {
     "race": 11253,
@@ -3511,7 +3593,7 @@
    {
     "race": 11253,
     "code": "ALB",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -3538,7 +3620,7 @@
    {
     "race": 11253,
     "code": "HUL",
-    "lap": 20,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -3551,7 +3633,7 @@
    {
     "race": 11253,
     "code": "LAW",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -3576,15 +3658,41 @@
    },
    {
     "race": 11253,
-    "code": "BOT",
-    "lap": 19,
+    "code": "HAM",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "RUS",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "RUS",
+    "lap": 21,
     "kind": "miss",
     "cat": "planned"
    },
    {
     "race": 11253,
-    "code": "PIA",
-    "lap": 18,
+    "code": "BOT",
+    "lap": 19,
     "kind": "miss",
     "cat": "planned"
    },
@@ -3598,8 +3706,9 @@
    {
     "race": 11280,
     "code": "NOR",
-    "lap": 22,
-    "kind": "false"
+    "lap": 27,
+    "kind": "miss",
+    "cat": "reactive"
    },
    {
     "race": 11280,
@@ -3611,13 +3720,7 @@
    {
     "race": 11280,
     "code": "BOR",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "BOR",
-    "lap": 28,
+    "lap": 29,
     "kind": "false"
    },
    {
@@ -3630,14 +3733,9 @@
    {
     "race": 11280,
     "code": "PER",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ANT",
-    "lap": 22,
-    "kind": "false"
+    "lap": 29,
+    "kind": "miss",
+    "cat": "reactive"
    },
    {
     "race": 11280,
@@ -3649,20 +3747,9 @@
    {
     "race": 11280,
     "code": "ALO",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ALO",
-    "lap": 28,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ALO",
-    "lap": 32,
-    "kind": "false"
+    "lap": 41,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11280,
@@ -3688,45 +3775,16 @@
    {
     "race": 11280,
     "code": "ALB",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "OCO",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "OCO",
     "lap": 27,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "OCO",
-    "lap": 31,
     "kind": "miss",
     "cat": "planned"
    },
    {
     "race": 11280,
     "code": "LIN",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "COL",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "COL",
     "lap": 28,
-    "kind": "false"
+    "kind": "miss",
+    "cat": "reactive"
    },
    {
     "race": 11280,
@@ -3743,9 +3801,17 @@
    },
    {
     "race": 11280,
+    "code": "HAM",
+    "lap": 27,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
     "code": "SAI",
-    "lap": 22,
-    "kind": "false"
+    "lap": 28,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11280,
@@ -3760,6 +3826,74 @@
     "lap": 6,
     "kind": "miss",
     "cat": "safety-car"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "PIA",
+    "lap": 28,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11280,
+    "code": "BEA",
+    "lap": 26,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "NOR",
+    "lap": 14,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "VER",
+    "lap": 15,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "BOR",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11291,
+    "code": "HAD",
+    "lap": 16,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "HAD",
+    "lap": 51,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "GAS",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "PER",
+    "lap": 14,
+    "kind": "miss",
+    "cat": "reactive"
    }
   ],
   "gbm": [
@@ -3793,7 +3927,7 @@
    {
     "race": 11234,
     "code": "BOR",
-    "lap": 12,
+    "lap": 13,
     "kind": "false"
    },
    {
@@ -3819,12 +3953,6 @@
    {
     "race": 11234,
     "code": "GAS",
-    "lap": 40,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "GAS",
     "lap": 46,
     "kind": "false"
    },
@@ -3844,14 +3972,15 @@
    },
    {
     "race": 11234,
-    "code": "ANT",
-    "lap": 34,
-    "kind": "false"
+    "code": "PER",
+    "lap": 42,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11234,
     "code": "ANT",
-    "lap": 44,
+    "lap": 34,
     "kind": "false"
    },
    {
@@ -3939,12 +4068,6 @@
    {
     "race": 11234,
     "code": "OCO",
-    "lap": 46,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "OCO",
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
@@ -3958,12 +4081,6 @@
    {
     "race": 11234,
     "code": "LIN",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "LIN",
     "lap": 17,
     "kind": "miss",
     "cat": "planned"
@@ -3971,7 +4088,7 @@
    {
     "race": 11234,
     "code": "COL",
-    "lap": 30,
+    "lap": 31,
     "kind": "false"
    },
    {
@@ -3983,25 +4100,26 @@
    {
     "race": 11234,
     "code": "COL",
-    "lap": 38,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "COL",
     "lap": 42,
     "kind": "false"
    },
    {
     "race": 11234,
+    "code": "COL",
+    "lap": 45,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11234,
     "code": "HAM",
-    "lap": 12,
+    "lap": 13,
     "kind": "false"
    },
    {
     "race": 11234,
     "code": "HAM",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -4029,18 +4147,6 @@
     "race": 11234,
     "code": "RUS",
     "lap": 33,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "RUS",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "RUS",
-    "lap": 43,
     "kind": "false"
    },
    {
@@ -4099,12 +4205,6 @@
    {
     "race": 11245,
     "code": "LEC",
-    "lap": 42,
-    "kind": "false"
-   },
-   {
-    "race": 11245,
-    "code": "LEC",
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
@@ -4138,19 +4238,6 @@
    },
    {
     "race": 11245,
-    "code": "LIN",
-    "lap": 42,
-    "kind": "miss",
-    "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "HAM",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11245,
     "code": "HAM",
     "lap": 10,
     "kind": "miss",
@@ -4169,12 +4256,6 @@
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "BOT",
-    "lap": 41,
-    "kind": "false"
    },
    {
     "race": 11245,
@@ -4200,7 +4281,7 @@
    {
     "race": 11253,
     "code": "VER",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -4218,9 +4299,29 @@
    },
    {
     "race": 11253,
+    "code": "BOR",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
     "code": "GAS",
     "lap": 18,
     "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "PER",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "PER",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11253,
@@ -4292,22 +4393,21 @@
    {
     "race": 11253,
     "code": "HUL",
-    "lap": 20,
+    "lap": 19,
     "kind": "false"
    },
    {
     "race": 11253,
-    "code": "HUL",
-    "lap": 23,
-    "kind": "miss",
-    "cat": "safety-car"
+    "code": "LAW",
+    "lap": 18,
+    "kind": "false"
    },
    {
     "race": 11253,
-    "code": "OCO",
-    "lap": 19,
+    "code": "LAW",
+    "lap": 22,
     "kind": "miss",
-    "cat": "planned"
+    "cat": "safety-car"
    },
    {
     "race": 11253,
@@ -4315,6 +4415,32 @@
     "lap": 17,
     "kind": "miss",
     "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 19,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
    },
    {
     "race": 11253,
@@ -4352,6 +4478,13 @@
    },
    {
     "race": 11280,
+    "code": "PER",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11280,
     "code": "ANT",
     "lap": 26,
     "kind": "miss",
@@ -4366,8 +4499,9 @@
    {
     "race": 11280,
     "code": "ALO",
-    "lap": 33,
-    "kind": "false"
+    "lap": 41,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11280,
@@ -4400,7 +4534,7 @@
    {
     "race": 11280,
     "code": "OCO",
-    "lap": 28,
+    "lap": 27,
     "kind": "false"
    },
    {
@@ -4413,12 +4547,6 @@
    {
     "race": 11280,
     "code": "COL",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "COL",
     "lap": 28,
     "kind": "false"
    },
@@ -4432,13 +4560,14 @@
    {
     "race": 11280,
     "code": "HAM",
-    "lap": 22,
-    "kind": "false"
+    "lap": 27,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11280,
-    "code": "HAM",
-    "lap": 27,
+    "code": "SAI",
+    "lap": 28,
     "kind": "miss",
     "cat": "planned"
    },
@@ -4465,6 +4594,19 @@
    },
    {
     "race": 11280,
+    "code": "PIA",
+    "lap": 28,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11280,
+    "code": "BEA",
+    "lap": 7,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
     "code": "BEA",
     "lap": 26,
     "kind": "miss",
@@ -4476,18 +4618,6 @@
     "lap": 14,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11291,
-    "code": "VER",
-    "lap": 15,
-    "kind": "false"
-   },
-   {
-    "race": 11291,
-    "code": "VER",
-    "lap": 22,
-    "kind": "false"
    },
    {
     "race": 11291,
@@ -4539,8 +4669,9 @@
    {
     "race": 11291,
     "code": "ANT",
-    "lap": 25,
-    "kind": "false"
+    "lap": 30,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11291,
@@ -4550,8 +4681,21 @@
    },
    {
     "race": 11291,
+    "code": "ALO",
+    "lap": 19,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
     "code": "LEC",
     "lap": 15,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "STR",
+    "lap": 29,
     "kind": "false"
    }
   ],
@@ -4593,12 +4737,6 @@
    {
     "race": 11234,
     "code": "BOR",
-    "lap": 12,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "BOR",
     "lap": 17,
     "kind": "miss",
     "cat": "planned"
@@ -4609,18 +4747,6 @@
     "lap": 32,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11234,
-    "code": "GAS",
-    "lap": 19,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "GAS",
-    "lap": 35,
-    "kind": "false"
    },
    {
     "race": 11234,
@@ -4638,7 +4764,7 @@
    {
     "race": 11234,
     "code": "PER",
-    "lap": 12,
+    "lap": 11,
     "kind": "false"
    },
    {
@@ -4646,6 +4772,20 @@
     "code": "PER",
     "lap": 34,
     "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 42,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11234,
@@ -4664,20 +4804,15 @@
    {
     "race": 11234,
     "code": "LEC",
-    "lap": 12,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "LEC",
-    "lap": 14,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "LEC",
     "lap": 18,
     "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LEC",
+    "lap": 24,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11234,
@@ -4724,12 +4859,6 @@
    {
     "race": 11234,
     "code": "OCO",
-    "lap": 33,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "OCO",
     "lap": 56,
     "kind": "false"
    },
@@ -4743,7 +4872,7 @@
    {
     "race": 11234,
     "code": "LIN",
-    "lap": 11,
+    "lap": 12,
     "kind": "false"
    },
    {
@@ -4768,33 +4897,21 @@
    {
     "race": 11234,
     "code": "COL",
-    "lap": 18,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "COL",
     "lap": 33,
     "kind": "false"
    },
    {
     "race": 11234,
-    "code": "COL",
-    "lap": 45,
-    "kind": "miss",
-    "cat": "reactive"
-   },
-   {
-    "race": 11234,
-    "code": "HAM",
-    "lap": 12,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
     "code": "HAM",
     "lap": 18,
     "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 27,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11234,
@@ -4831,20 +4948,15 @@
    },
    {
     "race": 11234,
+    "code": "RUS",
+    "lap": 11,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11234,
     "code": "BEA",
     "lap": 12,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "BEA",
-    "lap": 35,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "BEA",
-    "lap": 42,
     "kind": "false"
    },
    {
@@ -4892,8 +5004,9 @@
    {
     "race": 11245,
     "code": "HUL",
-    "lap": 11,
-    "kind": "false"
+    "lap": 35,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11245,
@@ -4915,12 +5028,6 @@
     "lap": 46,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "LIN",
-    "lap": 36,
-    "kind": "false"
    },
    {
     "race": 11245,
@@ -4993,9 +5100,10 @@
    },
    {
     "race": 11253,
-    "code": "BOR",
-    "lap": 18,
-    "kind": "false"
+    "code": "HAD",
+    "lap": 19,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11253,
@@ -5006,8 +5114,9 @@
    {
     "race": 11253,
     "code": "PER",
-    "lap": 18,
-    "kind": "false"
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11253,
@@ -5039,20 +5148,14 @@
    {
     "race": 11253,
     "code": "STR",
-    "lap": 24,
+    "lap": 21,
     "kind": "miss",
-    "cat": "safety-car"
+    "cat": "planned"
    },
    {
     "race": 11253,
-    "code": "ALB",
-    "lap": 19,
-    "kind": "false"
-   },
-   {
-    "race": 11253,
-    "code": "ALB",
-    "lap": 22,
+    "code": "STR",
+    "lap": 24,
     "kind": "miss",
     "cat": "safety-car"
    },
@@ -5073,7 +5176,7 @@
    {
     "race": 11253,
     "code": "HUL",
-    "lap": 19,
+    "lap": 20,
     "kind": "false"
    },
    {
@@ -5085,9 +5188,10 @@
    },
    {
     "race": 11253,
-    "code": "COL",
-    "lap": 22,
-    "kind": "false"
+    "code": "LIN",
+    "lap": 18,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11253,
@@ -5104,28 +5208,15 @@
    },
    {
     "race": 11253,
-    "code": "HAM",
-    "lap": 22,
-    "kind": "miss",
-    "cat": "safety-car"
-   },
-   {
-    "race": 11253,
-    "code": "RUS",
-    "lap": 18,
-    "kind": "false"
-   },
-   {
-    "race": 11253,
-    "code": "RUS",
-    "lap": 21,
+    "code": "BOT",
+    "lap": 19,
     "kind": "miss",
     "cat": "planned"
    },
    {
     "race": 11253,
-    "code": "BOT",
-    "lap": 19,
+    "code": "PIA",
+    "lap": 18,
     "kind": "miss",
     "cat": "planned"
    },
@@ -5138,19 +5229,6 @@
    },
    {
     "race": 11280,
-    "code": "NOR",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "NOR",
-    "lap": 27,
-    "kind": "miss",
-    "cat": "reactive"
-   },
-   {
-    "race": 11280,
     "code": "VER",
     "lap": 6,
     "kind": "miss",
@@ -5159,13 +5237,7 @@
    {
     "race": 11280,
     "code": "BOR",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "BOR",
-    "lap": 27,
+    "lap": 28,
     "kind": "false"
    },
    {
@@ -5178,12 +5250,6 @@
    {
     "race": 11280,
     "code": "ANT",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ANT",
     "lap": 26,
     "kind": "miss",
     "cat": "planned"
@@ -5191,13 +5257,7 @@
    {
     "race": 11280,
     "code": "ALO",
-    "lap": 22,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ALO",
-    "lap": 28,
+    "lap": 33,
     "kind": "false"
    },
    {
@@ -5243,16 +5303,10 @@
    },
    {
     "race": 11280,
-    "code": "OCO",
-    "lap": 27,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "OCO",
-    "lap": 31,
+    "code": "LIN",
+    "lap": 28,
     "kind": "miss",
-    "cat": "planned"
+    "cat": "reactive"
    },
    {
     "race": 11280,
@@ -5329,20 +5383,133 @@
    },
    {
     "race": 11291,
-    "code": "VER",
-    "lap": 52,
-    "kind": "false"
-   },
-   {
-    "race": 11291,
-    "code": "VER",
-    "lap": 55,
-    "kind": "false"
+    "code": "BOR",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "reactive"
    },
    {
     "race": 11291,
     "code": "HAD",
     "lap": 51,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "GAS",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "PER",
+    "lap": 14,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11291,
+    "code": "PER",
+    "lap": 28,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "ALO",
+    "lap": 19,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "STR",
+    "lap": 13,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "STR",
+    "lap": 48,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "HUL",
+    "lap": 19,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "LAW",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "OCO",
+    "lap": 15,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "OCO",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11291,
+    "code": "COL",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "BOT",
+    "lap": 8,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "BOT",
+    "lap": 28,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "BOT",
+    "lap": 48,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "PIA",
+    "lap": 2,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "PIA",
+    "lap": 11,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "PIA",
+    "lap": 50,
     "kind": "miss",
     "cat": "planned"
    }
@@ -5378,7 +5545,7 @@
    {
     "race": 11234,
     "code": "BOR",
-    "lap": 12,
+    "lap": 13,
     "kind": "false"
    },
    {
@@ -5405,6 +5572,12 @@
     "race": 11234,
     "code": "GAS",
     "lap": 40,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 44,
     "kind": "false"
    },
    {
@@ -5442,13 +5615,7 @@
    {
     "race": 11234,
     "code": "ANT",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "ANT",
-    "lap": 46,
+    "lap": 44,
     "kind": "false"
    },
    {
@@ -5542,6 +5709,12 @@
    {
     "race": 11234,
     "code": "OCO",
+    "lap": 44,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
     "lap": 56,
     "kind": "false"
    },
@@ -5561,6 +5734,12 @@
    {
     "race": 11234,
     "code": "LIN",
+    "lap": 34,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
     "lap": 40,
     "kind": "false"
    },
@@ -5574,7 +5753,7 @@
    {
     "race": 11234,
     "code": "COL",
-    "lap": 30,
+    "lap": 31,
     "kind": "false"
    },
    {
@@ -5593,13 +5772,13 @@
    {
     "race": 11234,
     "code": "HAM",
-    "lap": 12,
+    "lap": 13,
     "kind": "false"
    },
    {
     "race": 11234,
     "code": "HAM",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -5632,12 +5811,6 @@
    {
     "race": 11234,
     "code": "RUS",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "RUS",
     "lap": 43,
     "kind": "false"
    },
@@ -5656,19 +5829,13 @@
    {
     "race": 11234,
     "code": "BEA",
-    "lap": 35,
+    "lap": 34,
     "kind": "false"
    },
    {
     "race": 11234,
     "code": "BEA",
     "lap": 40,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "BEA",
-    "lap": 43,
     "kind": "false"
    },
    {
@@ -5709,12 +5876,6 @@
    {
     "race": 11245,
     "code": "LEC",
-    "lap": 42,
-    "kind": "false"
-   },
-   {
-    "race": 11245,
-    "code": "LEC",
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
@@ -5724,13 +5885,6 @@
     "code": "HUL",
     "lap": 32,
     "kind": "false"
-   },
-   {
-    "race": 11245,
-    "code": "HUL",
-    "lap": 35,
-    "kind": "miss",
-    "cat": "planned"
    },
    {
     "race": 11245,
@@ -5761,19 +5915,6 @@
    },
    {
     "race": 11245,
-    "code": "LIN",
-    "lap": 42,
-    "kind": "miss",
-    "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "HAM",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11245,
     "code": "HAM",
     "lap": 10,
     "kind": "miss",
@@ -5792,12 +5933,6 @@
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "BOT",
-    "lap": 41,
-    "kind": "false"
    },
    {
     "race": 11245,
@@ -5823,7 +5958,7 @@
    {
     "race": 11253,
     "code": "VER",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -5841,9 +5976,29 @@
    },
    {
     "race": 11253,
+    "code": "BOR",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
     "code": "GAS",
     "lap": 18,
     "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "PER",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "PER",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11253,
@@ -5915,15 +6070,21 @@
    {
     "race": 11253,
     "code": "HUL",
-    "lap": 20,
+    "lap": 19,
     "kind": "false"
    },
    {
     "race": 11253,
-    "code": "OCO",
-    "lap": 19,
+    "code": "LAW",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "LAW",
+    "lap": 22,
     "kind": "miss",
-    "cat": "planned"
+    "cat": "safety-car"
    },
    {
     "race": 11253,
@@ -5931,6 +6092,32 @@
     "lap": 17,
     "kind": "miss",
     "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 19,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
    },
    {
     "race": 11253,
@@ -5955,22 +6142,10 @@
    },
    {
     "race": 11280,
-    "code": "NOR",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
     "code": "VER",
     "lap": 6,
     "kind": "miss",
     "cat": "safety-car"
-   },
-   {
-    "race": 11280,
-    "code": "BOR",
-    "lap": 21,
-    "kind": "false"
    },
    {
     "race": 11280,
@@ -5980,22 +6155,16 @@
    },
    {
     "race": 11280,
-    "code": "BOR",
-    "lap": 32,
-    "kind": "miss",
-    "cat": "reactive"
+    "code": "PER",
+    "lap": 7,
+    "kind": "false"
    },
    {
     "race": 11280,
     "code": "PER",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ANT",
-    "lap": 22,
-    "kind": "false"
+    "lap": 29,
+    "kind": "miss",
+    "cat": "reactive"
    },
    {
     "race": 11280,
@@ -6014,18 +6183,6 @@
     "race": 11280,
     "code": "ALO",
     "lap": 29,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ALO",
-    "lap": 32,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ALO",
-    "lap": 38,
     "kind": "false"
    },
    {
@@ -6072,13 +6229,19 @@
    {
     "race": 11280,
     "code": "OCO",
+    "lap": 7,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "OCO",
     "lap": 22,
     "kind": "false"
    },
    {
     "race": 11280,
     "code": "OCO",
-    "lap": 28,
+    "lap": 27,
     "kind": "false"
    },
    {
@@ -6097,12 +6260,6 @@
    {
     "race": 11280,
     "code": "COL",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "COL",
     "lap": 28,
     "kind": "false"
    },
@@ -6121,16 +6278,31 @@
    },
    {
     "race": 11280,
-    "code": "HAM",
-    "lap": 27,
+    "code": "SAI",
+    "lap": 28,
     "kind": "miss",
     "cat": "planned"
    },
    {
     "race": 11280,
-    "code": "SAI",
+    "code": "RUS",
+    "lap": 20,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
+    "lap": 6,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
     "lap": 21,
-    "kind": "false"
+    "kind": "miss",
+    "cat": "planned"
    }
   ],
   "hybrid-box1": [
@@ -6164,7 +6336,7 @@
    {
     "race": 11234,
     "code": "BOR",
-    "lap": 12,
+    "lap": 13,
     "kind": "false"
    },
    {
@@ -6191,6 +6363,12 @@
     "race": 11234,
     "code": "GAS",
     "lap": 40,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 44,
     "kind": "false"
    },
    {
@@ -6228,13 +6406,7 @@
    {
     "race": 11234,
     "code": "ANT",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "ANT",
-    "lap": 46,
+    "lap": 44,
     "kind": "false"
    },
    {
@@ -6328,6 +6500,12 @@
    {
     "race": 11234,
     "code": "OCO",
+    "lap": 44,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
     "lap": 56,
     "kind": "false"
    },
@@ -6347,6 +6525,12 @@
    {
     "race": 11234,
     "code": "LIN",
+    "lap": 34,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
     "lap": 40,
     "kind": "false"
    },
@@ -6360,7 +6544,7 @@
    {
     "race": 11234,
     "code": "COL",
-    "lap": 30,
+    "lap": 31,
     "kind": "false"
    },
    {
@@ -6379,13 +6563,13 @@
    {
     "race": 11234,
     "code": "HAM",
-    "lap": 12,
+    "lap": 13,
     "kind": "false"
    },
    {
     "race": 11234,
     "code": "HAM",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -6418,12 +6602,6 @@
    {
     "race": 11234,
     "code": "RUS",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "RUS",
     "lap": 43,
     "kind": "false"
    },
@@ -6442,19 +6620,13 @@
    {
     "race": 11234,
     "code": "BEA",
-    "lap": 35,
+    "lap": 34,
     "kind": "false"
    },
    {
     "race": 11234,
     "code": "BEA",
     "lap": 40,
-    "kind": "false"
-   },
-   {
-    "race": 11234,
-    "code": "BEA",
-    "lap": 43,
     "kind": "false"
    },
    {
@@ -6495,12 +6667,6 @@
    {
     "race": 11245,
     "code": "LEC",
-    "lap": 42,
-    "kind": "false"
-   },
-   {
-    "race": 11245,
-    "code": "LEC",
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
@@ -6510,13 +6676,6 @@
     "code": "HUL",
     "lap": 32,
     "kind": "false"
-   },
-   {
-    "race": 11245,
-    "code": "HUL",
-    "lap": 35,
-    "kind": "miss",
-    "cat": "planned"
    },
    {
     "race": 11245,
@@ -6547,19 +6706,6 @@
    },
    {
     "race": 11245,
-    "code": "LIN",
-    "lap": 42,
-    "kind": "miss",
-    "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "HAM",
-    "lap": 41,
-    "kind": "false"
-   },
-   {
-    "race": 11245,
     "code": "HAM",
     "lap": 10,
     "kind": "miss",
@@ -6578,12 +6724,6 @@
     "lap": 10,
     "kind": "miss",
     "cat": "planned"
-   },
-   {
-    "race": 11245,
-    "code": "BOT",
-    "lap": 41,
-    "kind": "false"
    },
    {
     "race": 11245,
@@ -6609,7 +6749,7 @@
    {
     "race": 11253,
     "code": "VER",
-    "lap": 19,
+    "lap": 18,
     "kind": "false"
    },
    {
@@ -6627,9 +6767,29 @@
    },
    {
     "race": 11253,
+    "code": "BOR",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
     "code": "GAS",
     "lap": 18,
     "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "PER",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "PER",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
    },
    {
     "race": 11253,
@@ -6701,15 +6861,21 @@
    {
     "race": 11253,
     "code": "HUL",
-    "lap": 20,
+    "lap": 19,
     "kind": "false"
    },
    {
     "race": 11253,
-    "code": "OCO",
-    "lap": 19,
+    "code": "LAW",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "LAW",
+    "lap": 22,
     "kind": "miss",
-    "cat": "planned"
+    "cat": "safety-car"
    },
    {
     "race": 11253,
@@ -6717,6 +6883,32 @@
     "lap": 17,
     "kind": "miss",
     "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 19,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "SAI",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
    },
    {
     "race": 11253,
@@ -6741,22 +6933,10 @@
    },
    {
     "race": 11280,
-    "code": "NOR",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
     "code": "VER",
     "lap": 6,
     "kind": "miss",
     "cat": "safety-car"
-   },
-   {
-    "race": 11280,
-    "code": "BOR",
-    "lap": 21,
-    "kind": "false"
    },
    {
     "race": 11280,
@@ -6766,22 +6946,16 @@
    },
    {
     "race": 11280,
-    "code": "BOR",
-    "lap": 32,
-    "kind": "miss",
-    "cat": "reactive"
+    "code": "PER",
+    "lap": 7,
+    "kind": "false"
    },
    {
     "race": 11280,
     "code": "PER",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ANT",
-    "lap": 22,
-    "kind": "false"
+    "lap": 29,
+    "kind": "miss",
+    "cat": "reactive"
    },
    {
     "race": 11280,
@@ -6800,18 +6974,6 @@
     "race": 11280,
     "code": "ALO",
     "lap": 29,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ALO",
-    "lap": 32,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "ALO",
-    "lap": 38,
     "kind": "false"
    },
    {
@@ -6858,13 +7020,19 @@
    {
     "race": 11280,
     "code": "OCO",
+    "lap": 7,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "OCO",
     "lap": 22,
     "kind": "false"
    },
    {
     "race": 11280,
     "code": "OCO",
-    "lap": 28,
+    "lap": 27,
     "kind": "false"
    },
    {
@@ -6883,12 +7051,6 @@
    {
     "race": 11280,
     "code": "COL",
-    "lap": 21,
-    "kind": "false"
-   },
-   {
-    "race": 11280,
-    "code": "COL",
     "lap": 28,
     "kind": "false"
    },
@@ -6907,18 +7069,33 @@
    },
    {
     "race": 11280,
-    "code": "HAM",
-    "lap": 27,
+    "code": "SAI",
+    "lap": 28,
     "kind": "miss",
     "cat": "planned"
    },
    {
     "race": 11280,
-    "code": "SAI",
+    "code": "RUS",
+    "lap": 20,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
+    "lap": 6,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
     "lap": 21,
-    "kind": "false"
+    "kind": "miss",
+    "cat": "planned"
    }
   ]
  },
- "runtimeSec": 60.665
+ "runtimeSec": 60.924
 }

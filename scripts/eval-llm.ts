@@ -3,6 +3,7 @@
 //
 //   npx tsx scripts/eval-llm.ts [n=80] [model=@cf/meta/llama-3.1-8b-instruct-fast] [base=https://pitwall.tgoyal.me]
 //
+// The site allows 12 engineer requests a minute per visitor, so this paces itself.
 // Free-tier friendly: Workers AI gives 10k neurons/day, so n stays small.
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import type { RacePack } from "../src/shared/types";
@@ -47,7 +48,7 @@ async function one(s: (typeof sample)[number]) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const t = Date.now();
-      const res = await fetch(`${base}/api/engineer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ race_id: s.pack.id, lap: s.lap, driver: car.code, nocache: true, prefer }) });
+      const res = await fetch(`${base}/api/engineer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ race_id: s.pack.id, lap: s.lap, driver: car.code, prefer }) });
       const j: any = await res.json();
       if (!res.ok) throw new Error(j.error ?? res.status);
       Object.assign(r, { llm: j.call, cmp: j.compound, source: j.source, model: j.model, ms: Date.now() - t, tools: (j.trace ?? []).filter((x: any) => x.kind === "tool").length - 1, radio: j.radio });
@@ -59,7 +60,7 @@ async function one(s: (typeof sample)[number]) {
 }
 
 const queue = [...sample];
-await Promise.all([0, 1].map(async () => { while (queue.length) await one(queue.shift()!); }));
+await Promise.all([0, 1].map(async () => { while (queue.length) { const slot = new Promise((r) => setTimeout(r, 11_000)); await one(queue.shift()!); await slot; } }));
 console.log();
 
 const ok = rows.filter((r) => r.llm);

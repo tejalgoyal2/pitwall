@@ -1,133 +1,76 @@
-import { useMemo, useState } from "react";
-import type { Car, Compound } from "../../shared/types";
-import { COMPOUND_COLOR, COMPOUND_NAME } from "../../shared/types";
-import { Link, loadIndex, loadPack, useAsync } from "../lib";
-import { CompoundPicker, Info } from "../components";
-import { CarStage } from "../hero/CarStage";
+import { useEffect, useRef, useState } from "react";
+import type { Compound } from "../../shared/types";
+import { COMPOUND_NAME } from "../../shared/types";
+import { Link, loadIndex, useAsync, useMedia } from "../lib";
+import { Tyre, useRoom } from "../components";
+import { TEAMS } from "../teams";
+import { RoomView } from "../three/RoomView";
+import { inkOn, roomFor } from "../three/livery";
+import type { Room, ShotName } from "../three/room";
 
-const VIEWS = [
-  { k: "three-quarter", l: "¾" },
-  { k: "side", l: "Side" },
-  { k: "front", l: "Front" },
-  { k: "top", l: "Top" },
-] as const;
+const PARTS: { id: ShotName; name: string; text: string; act?: "flaps" | "apart" }[] = [
+  { id: "fwing", name: "Front wing", text: "New for 2026: the front and rear wing flaps lie flat on the straights to cut drag, then stand up again for the corners.", act: "flaps" },
+  { id: "wheel", name: "Wheels", text: "The coloured band is the tyre type. In a stop, all four come off and four new ones go on in about two and a half seconds.", act: "apart" },
+  { id: "floor", name: "Floor", text: "Most of the car's grip comes from air. Some of it is squeezed under the floor, which pulls the car down onto the track." },
+  { id: "cockpit", name: "Cockpit", text: "The titanium hoop is the halo. It protects the driver's head, and it can carry the weight of a bus." },
+  { id: "rwing", name: "Rear wing", text: "The biggest source of drag on the car. Opening its flaps on the straights is worth a lot of speed.", act: "flaps" },
+];
 
-/** Every car on the grid since 2023, built in code and painted by a shader. */
 export default function Garage() {
-  const idx = useAsync(loadIndex, []);
-  const years = useMemo(() => [...new Set((idx.data ?? []).map((r) => r.year))].sort((a, b) => b - a), [idx.data]);
-  const [year, setYear] = useState<number | null>(null);
-  const y = year ?? years[0];
-  // the last race of the season has the final line-up
-  const last = useMemo(() => (idx.data ?? []).filter((r) => r.year === y).sort((a, b) => b.round - a.round)[0], [idx.data, y]);
-  const pack = useAsync(() => (last ? loadPack(last.id) : Promise.resolve(null)), [last?.id]);
-  const teams = useMemo(() => {
-    const m = new Map<string, Car[]>();
-    for (const c of pack.data?.cars ?? []) m.set(c.team, [...(m.get(c.team) ?? []), c]);
-    return [...m.entries()].map(([team, cars]) => ({ team, cars: cars.sort((a, b) => (a.result.pos ?? 99) - (b.result.pos ?? 99)), best: Math.min(...cars.map((c) => c.result.pos ?? 99)) }))
-      .sort((a, b) => a.best - b.best);
-  }, [pack.data]);
-  const [team, setTeam] = useState<string | null>(null);
-  const [di, setDi] = useState(0);
-  const [tyre, setTyre] = useState<Compound>("S");
-  const [view, setView] = useState<"three-quarter" | "side" | "front" | "top">("three-quarter");
-  const [pair, setPair] = useState(false);
-  const t = teams.find((x) => x.team === team) ?? teams[0];
-  const car = t?.cars[Math.min(di, t.cars.length - 1)];
-  const spec = (c: Car, i: number) => ({ team: c.team, color: c.color, year: y, number: c.n, tyre: COMPOUND_COLOR[tyre], tcam: (i === 0 ? "black" : "yellow") as "black" | "yellow" });
-  const stageCars = !t || !car ? [] : pair
-    ? t.cars.slice(0, 2).map((c, i) => ({ spec: spec(c, i), plate: { title: c.code, sub: `#${c.n}`, color: c.color } }))
-    : [{ spec: spec(car, t.cars.indexOf(car)) }];
-
+  const qs = new URLSearchParams(location.search);
+  const [ti, setTi] = useState(() => Math.max(0, TEAMS.findIndex((t) => t.team === qs.get("team")))), [di, setDi] = useState(0), [part, setPart] = useState<ShotName | null>(null), [open, setOpen] = useState(false), [apart, setApart] = useState(false), [tyre, setTyre] = useState<Compound>("S"), [busy, setBusy] = useState(false);
+  const t = TEAMS[ti], d = t.drivers[di], room = useRef<Room | null>(null), phone = useMedia("(max-width: 900px)"), idx = useAsync(loadIndex, []).data, colour = roomFor(t.team), first = useRef(true);
+  useRoom(colour);
+  const spec = { team: t.team, code: d.code, n: d.n, tyre };
+  const run = async (f: () => Promise<unknown> | undefined) => { if (busy) return; setBusy(true); try { await f(); } finally { setBusy(false); } };
+  useEffect(() => { if (first.current) { first.current = false; return; } history.replaceState(null, "", `/garage?team=${encodeURIComponent(t.team)}`); void run(() => room.current?.setCar(spec, "drive")); }, [ti, di]);
+  const look = (p: ShotName | null) => { setPart(p); room.current?.shot(p ?? "hero"); if (p !== "fwing" && p !== "rwing" && open) { setOpen(false); room.current?.flaps(false); } if (p !== "wheel" && apart) { setApart(false); room.current?.explode(false); } };
+  const reset = () => { if (open) { setOpen(false); room.current?.flaps(false); } if (apart) { setApart(false); room.current?.explode(false); } if (part) look(null); };
+  const stop = (c: Compound) => run(async () => { reset(); setTyre(c); room.current?.shot("stop", 700); await room.current?.stop(c); room.current?.shot("hero", 1100); });
+  const p = PARTS.find((x) => x.id === part), last = idx?.filter((r) => r.year === 2026).sort((a, b) => b.round - a.round)[0];
   return (
-    <div className="wrap garage" style={{ paddingTop: 40, paddingBottom: 48 }}>
-      <style>{GARAGE_CSS}</style>
-      <div className="g-head">
-        <div>
-          <h1 className="h1" style={{ fontSize: "clamp(52px, 7vw, 96px)" }}>Garage</h1>
-          <p className="lead" style={{ marginTop: 12, maxWidth: 620 }}>Every team on the grid since 2023, on one car modelled in Blender from a script and painted live in your browser. Drag to walk round it.</p>
-        </div>
-        <div className="seg" role="tablist" aria-label="Season">{years.map((v) => <button key={v} className={v === y ? "on" : ""} onClick={() => { setYear(v); setTeam(null); setDi(0); }}>{v}</button>)}</div>
-      </div>
-
-      <div className="g-teams" role="listbox" aria-label="Team">
-        {teams.map((x) => (
-          <button key={x.team} role="option" aria-selected={x === t} className={`g-team${x === t ? " on" : ""}`} style={{ ["--team" as any]: x.cars[0].color }} onClick={() => { setTeam(x.team); setDi(0); }}>
-            <i />{x.team.replace(" F1 Team", "")}
-          </button>
-        ))}
-      </div>
-
-      <div className="g-stage">
-        {stageCars.length > 0 && <CarStage cars={stageCars} view={view} height="min(66vh, 620px)" boxes={pair} reflect />}
-        {car && t && (
-          <div className="g-card">
-            <div className="g-num" style={{ color: car.color }}>{pair ? t.cars.slice(0, 2).map((c) => c.n).join(" · ") : car.n}</div>
-            <div className="display" style={{ fontSize: 26, lineHeight: 1.1 }}>{t.team}</div>
-            {!pair && <div className="muted" style={{ fontSize: 15 }}>{car.name}</div>}
-            <div className="dim" style={{ fontSize: 13, marginTop: 6 }}>{y} season · {last?.name.replace(" Grand Prix", " GP")}: {t.cars.map((c) => `${c.code} P${c.result.pos ?? "—"}`).join(", ")}</div>
-          </div>
-        )}
-      </div>
-
-      <div className="g-ctl">
-        {t && t.cars.length > 1 && (
+    <section className="room garage" data-room style={{ ["--room" as any]: colour, ["--on" as any]: inkOn(colour) }}>
+      <style>{CSS}</style>
+      <RoomView car={spec} shot="hero" offset={phone ? [0, .02] : [.10, -.02]} zoom={phone ? 1.12 : 1.14} onRoom={(r) => (room.current = r)} label={`${d.name}'s ${t.short}. Drag to turn it.`} />
+      <div className="wrap g-in">
+        <div className="g-top">
           <div>
-            <div className="g-lbl">Driver</div>
-            <div className="seg">
-              {t.cars.map((c, i) => <button key={c.n} className={!pair && i === di ? "on" : ""} onClick={() => { setDi(i); setPair(false); }}>{c.code}</button>)}
-              <button className={pair ? "on" : ""} onClick={() => setPair(true)}>Both</button>
-            </div>
+            <h1 className="h1">{t.short}</h1>
+            <div className="g-drv" role="group" aria-label="Driver">{t.drivers.map((x, i) => <button key={x.n} aria-pressed={i === di} disabled={busy} onClick={() => setDi(i)}><b className="num">{x.n}</b> {x.name}</button>)}</div>
           </div>
-        )}
-        <div>
-          <div className="g-lbl">Tyres <Info title="Tyre compounds">The coloured sidewall stripe tells you the compound: red Soft, yellow Medium, white Hard, green Intermediate, blue Wet.</Info></div>
-          <CompoundPicker value={tyre} onChange={setTyre} />
+          <div className="g-part" role="group" aria-label="Look closer">
+            <div className="g-parts">{PARTS.map((x) => <button key={x.id} aria-pressed={part === x.id} onClick={() => look(part === x.id ? null : x.id)}>{x.name}</button>)}</div>
+            {p && <div key={p.id} className="g-text fade-in"><p>{p.text}</p>
+              {p.act === "flaps" && <button className="btn ghost sm" onClick={() => { room.current?.flaps(!open); setOpen(!open); }}>{open ? "Stand the flaps up" : "Lay the flaps flat"}</button>}
+              {p.act === "apart" && <button className="btn ghost sm" onClick={() => { room.current?.explode(!apart); setApart(!apart); }}>{apart ? "Put the wheels back" : "Take the wheels off"}</button>}
+            </div>}
+          </div>
         </div>
-        <div>
-          <div className="g-lbl">View</div>
-          <div className="seg">{VIEWS.map((v) => <button key={v.k} className={view === v.k ? "on" : ""} onClick={() => setView(v.k)}>{v.l}</button>)}</div>
+        <div className="g-low">
+          <div className="g-stop"><span>Pit stop for</span>{(["S", "M", "H", "I", "W"] as Compound[]).map((c) => <button key={c} aria-label={`Pit stop for ${COMPOUND_NAME[c]} tyres`} title={COMPOUND_NAME[c]} aria-pressed={tyre === c} disabled={busy} onClick={() => stop(c)}><Tyre c={c} size="lg" /></button>)}</div>
+          <Link to={last ? `/play?race=${last.id}&driver=${d.code}` : "/play"} className="btn">Race this car</Link>
         </div>
-        {car && <Link to={`/play?race=${last?.id}&driver=${car.code}`} className="btn you" style={{ marginLeft: "auto" }}>Race this car <span className="arr">→</span></Link>}
+        <div className="g-teams" role="group" aria-label="Team">{TEAMS.map((x, i) => <button key={x.team} aria-pressed={i === ti} disabled={busy} style={{ background: roomFor(x.team), color: inkOn(roomFor(x.team)) }} onClick={() => { reset(); setDi(0); setTi(i); }}>{x.short}</button>)}</div>
       </div>
-
-      <div className="g-notes">
-        <div>
-          <div className="h3">Modelled from a script</div>
-          <p>A Python script drives Blender: the body is lofted through twenty designed cross-sections, the cockpit and sidepod inlets are cut in, and every wing is a real aerofoil swept along its span. The rear wing's tips roll down into the endplates.</p>
-        </div>
-        <div>
-          <div className="h3">Painted by a shader</div>
-          <p>The model has no colours. A few numbers per team (a two-tone split, a fade, a rising side flash, a nose tip) become paint from each pixel's position on the car, under a clear coat. Tyres carry the {COMPOUND_NAME[tyre].toLowerCase()} compound on the sidewall.</p>
-        </div>
-        <div>
-          <div className="h3">Light baked in</div>
-          <p>Blender's path tracer bakes ambient occlusion into the vertices, so the undercut and cockpit stay dark without extra GPU work. The studio you see reflected in the paint is generated too: a softbox and strip lights, no photos.</p>
-        </div>
-      </div>
-    </div>
+    </section>
   );
 }
 
-const GARAGE_CSS = `
-.g-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
-.g-teams { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 26px; padding-top: 14px; border-top: 3px solid var(--text); }
-.g-team { display: inline-flex; gap: 8px; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--s1); border-radius: 2px; cursor: pointer; font-family: var(--display); font-stretch: var(--cond); font-weight: 700; font-size: 16px; letter-spacing: .02em; color: var(--text); transition: border-color .15s, background .15s; }
-.g-team i { width: 10px; height: 10px; border-radius: 50%; background: var(--team); }
-.g-team:hover { border-color: var(--text); }
-.g-team.on { background: var(--text); color: var(--bg); border-color: var(--text); }
-.g-stage { position: relative; margin-top: 8px; }
-.g-stage .car-stage { cursor: grab; }
-.g-stage .car-stage:active { cursor: grabbing; }
-.g-card { position: absolute; left: 0; top: 18px; max-width: 320px; pointer-events: none; }
-.g-num { font-family: var(--display); font-stretch: var(--cond); font-weight: 800; font-size: clamp(64px, 9vw, 120px); line-height: .85; letter-spacing: -.01em; }
-.g-ctl { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-end; padding: 16px 0; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
-.g-lbl { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; display: flex; gap: 6px; align-items: center; }
-.g-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 30px; }
-.g-notes p { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 6px 0 0; }
-@media (max-width: 820px) {
-  .g-card { position: static; margin-top: 10px; }
-  .g-notes { grid-template-columns: 1fr; }
-  .g-ctl .btn { margin-left: 0 !important; }
+const CSS = `
+.garage { height: 100svh; min-height: 640px; }
+.g-in { position: relative; height: 100%; padding-top: calc(var(--nav) + 26px); display: flex; flex-direction: column; pointer-events: none; } .g-in button, .g-in a { pointer-events: auto; }
+.g-top { display: flex; justify-content: space-between; gap: 30px; flex: 1; }
+.garage h1 { font-size: clamp(54px, 8vw, 124px); }
+.g-drv { display: flex; gap: 6px 22px; margin-top: 18px; flex-wrap: wrap; } .g-drv button { border: 0; background: none; padding: 6px 0; cursor: pointer; font-size: 18px; font-weight: 540; border-bottom: 3px solid transparent; color: var(--soft); } .g-drv button[aria-pressed=true] { border-color: var(--on); color: var(--on); } .g-drv b { margin-right: 4px; }
+.g-part { width: 270px; text-align: right; } .g-parts { display: grid; justify-items: end; gap: 2px; }
+.g-parts button { border: 0; background: none; cursor: pointer; padding: 6px 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; color: var(--soft); text-decoration: underline transparent 2.5px; text-underline-offset: 6px; transition: text-decoration-color var(--quick); } .g-parts button:hover, .g-parts button[aria-pressed=true] { color: var(--on); text-decoration-color: var(--on); }
+.g-text { margin-top: 18px; display: grid; justify-items: end; gap: 14px; line-height: 1.5; font-weight: 480; }
+.g-low { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-bottom: 22px; }
+.g-stop { display: flex; align-items: center; gap: 8px; font-weight: 600; } .g-stop > span { margin-right: 6px; } .g-stop button { border: 0; background: none; padding: 0; border-radius: 50%; cursor: pointer; transition: transform var(--quick); } .g-stop button:hover { transform: scale(1.1); } .g-stop button:disabled { cursor: progress; } .g-stop button[aria-pressed=true] { box-shadow: 0 0 0 3px var(--room), 0 0 0 5.5px var(--on); }
+.g-teams { display: flex; margin: 0 calc(50% - 50vw); overflow-x: auto; scrollbar-width: none; } .g-teams button { flex: 1 0 auto; min-height: 62px; border: 0; cursor: pointer; font-weight: 640; font-size: 15px; letter-spacing: -.015em; padding: 0 18px; box-shadow: inset 0 5px 0 transparent; transition: box-shadow var(--quick); } .g-teams button[aria-pressed=true], .g-teams button:hover { box-shadow: inset 0 5px 0 currentColor; } .g-teams button:focus-visible { outline-offset: -5px; outline-color: currentColor; }
+@media (max-width: 900px) {
+  .g-in { padding-top: calc(var(--nav) + 6px); } .g-top { flex-direction: column; justify-content: space-between; gap: 0; } .g-drv { margin-top: 8px; } .g-drv button { font-size: 16px; }
+  .g-part { width: auto; text-align: left; padding-bottom: 16px; display: flex; flex-direction: column-reverse; } .g-parts { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; } .g-parts button { white-space: nowrap; font-size: 17px; } .g-text { justify-items: start; margin: 0 0 10px; font-size: 15px; line-height: 1.42; }
+  .g-low { padding-bottom: 16px; } .g-stop > span { display: none; } .g-low { gap: 10px; } .g-stop { gap: 4px; } .g-stop .tyre.lg { --z: 33px; } .g-low .btn { padding: 0 18px; min-height: 46px; font-size: 15.5px; }
 }
 `;

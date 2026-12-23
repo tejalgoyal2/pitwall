@@ -45,3 +45,10 @@ export function box1(m: Box1Model, all: readonly string[], x: number[], allowed?
   const best = m.compounds.reduce((a, c) => (compound[c] > compound[a] ? c : a), m.compounds.find((_, k) => ok[k]) ?? "M");
   return { pBox, box: pBox >= m.threshold, compound, best };
 }
+
+/** The same forward pass, keeping every layer: what the "inside BOX-1" drawing shows. */
+export function box1Trace(m: Box1Model, all: readonly string[], x: number[], allowed?: Compound[]) {
+  const z = m.features.map((f, i) => { let v = x[all.indexOf(f)]; if (v == null || Number.isNaN(v)) v = m.fill[i]; return Math.max(-6, Math.min(6, (v - m.mu[i]) / m.sd[i])); });
+  const h1 = dense(z, m.W1, m.b1), h2 = dense(h1, m.W2, m.b2);
+  return { z, h1, h2, answer: box1(m, all, x, allowed) };
+}

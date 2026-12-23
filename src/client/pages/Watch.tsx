@@ -1,435 +1,124 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RacePack } from "../../shared/types";
 import { COMPOUND_NAME } from "../../shared/types";
-import { leaderLapAt, statusAt } from "../../shared/state";
-import type { GbmModel } from "../../shared/gbm";
-import {
-  aiCall, fmtLap, Link, loadModel, loadPack, raceTimeAt, streamPost, towerAt, useAsync, useClock, useFieldProbabilities, useKey,
-  type AgentStep, type AiCall,
-} from "../lib";
-import { Info, Loading, ProbStrip, StintBar, Tower, TrackMap, Tyre } from "../components";
+import type { Box1Model } from "../../shared/box1";
 import { realStrategy } from "../../shared/sim";
-import { box1 } from "../../shared/box1";
-import { features, FEATURES } from "../../shared/features";
-import { allowedCompounds } from "../../shared/deciders";
-import { liveTyreModel } from "../../shared/tyre";
-import { loadBox1 } from "../box1view";
+import { leaderLapAt, statusAt } from "../../shared/state";
+import { type AgentStep, aiCall, type AiCall, Link, loadModel, loadPack, ordinal, plural, raceTimeAt, shortName, streamPost, towerAt, useAsync, useClock, useFieldProbabilities, useKey } from "../lib";
+import { Info, Loading, Missing, Tower, TrackThumb, Tyre, useRoom } from "../components";
+import { GAME_CSS } from "../play/Game";
+import { shortTeam } from "../teams";
+import { CircuitView } from "../three/CircuitView";
+import { inkOn, roomFor } from "../three/livery";
 
-export const SPEEDS = [
-  { ms: 9000, label: "½×" },
-  { ms: 4500, label: "1×" },
-  { ms: 2200, label: "2×" },
-  { ms: 1000, label: "4×" },
-];
+const PACE = [["Slow", 3000], ["Normal", 1500], ["Fast", 600]] as const;
 
 export default function Watch({ id }: { id: number }) {
-  const pack = useAsync(() => loadPack(id), [id]);
-  const model = useAsync(loadModel, []);
-  if (pack.error) return <div className="wrap" style={{ padding: 60 }}><h1 className="h2">Race not found</h1><Link to="/races" className="btn ghost sm">Back to races</Link></div>;
-  if (!pack.data || model.data === undefined) return <Loading />;
-  return <PitWall pack={pack.data} model={model.data} />;
+  const pack = useAsync(() => loadPack(id), [id]), model = useAsync(loadModel, []);
+  if (pack.error || model.error) return <Missing title="That race isn't here">It may have been a mistyped link.</Missing>;
+  if (!pack.data || !model.data) return <Loading />;
+  return <Replay key={id} pack={pack.data} model={model.data} />;
 }
 
-type Kind = "ai" | "real" | "rc" | "llm" | "ask";
-interface FeedItem { key: string; t: number; kind: Kind; who: string; msg: string; why?: string; steps?: AgentStep[]; pending?: boolean; q?: string }
-interface AgentMsg { lap: number; reason: string; pending: boolean; steps: AgentStep[]; final?: any; error?: string; q?: string; driver: string }
+interface Item { key: string; lap: number; kind: "ai" | "real" | "flag"; text: string }
+interface Question { id: number; q: string; lap: number; pending: boolean; steps: AgentStep[]; answer?: string; error?: boolean; model?: string }
 
-const FILTERS: { id: "all" | Kind; label: string }[] = [
-  { id: "all", label: "All" }, { id: "ai", label: "AI calls" }, { id: "real", label: "Real team" }, { id: "llm", label: "Engineer" }, { id: "rc", label: "Race control" },
-];
+function Replay({ pack, model }: { pack: RacePack; model: Box1Model }) {
+  const qs = new URLSearchParams(location.search), [focus, setFocus] = useState(() => { const i = pack.cars.findIndex((c) => c.code === qs.get("driver")); return i >= 0 ? i : Math.max(0, pack.cars.findIndex((c) => c.result.pos === 1)); });
+  const [pace, setPace] = useState<number>(PACE[1][1]), [follow, setFollow] = useState(false), start = Math.max(0, Number(qs.get("lap") ?? 0) - 1.5);
+  const clock = useClock({ laps: pack.laps, msPerLap: pace, autoplay: true, startP: Math.min(start, pack.laps - 1) }), p = clock.p, t = raceTimeAt(pack, p), lap = Math.min(pack.laps, leaderLapAt(pack, t)), done = Math.floor(p), st = statusAt(pack, lap), over = p >= pack.laps;
+  const car = pack.cars[focus], colour = roomFor(car.team); useRoom(colour);
 
-function onceTip(key: string) {
-  const [show, set] = useState(() => { try { return !localStorage.getItem(key); } catch { return true; } });
-  return [show, () => { set(false); try { localStorage.setItem(key, "1"); } catch { /* private mode */ } }] as const;
+  // BOX-1 follows one car, deciding once per completed lap
+  const memo = useRef({ focus: -1, calls: [] as (AiCall | null)[] }), last = Math.min(done, pack.laps - 2);
+  const calls = useMemo(() => { const m = memo.current; if (m.focus !== focus) memo.current = { focus, calls: [] }; const a = memo.current.calls; for (let L = a.length + 1; L <= last; L++) a.push(aiCall(pack, model, L, focus)); return a.slice(0, Math.max(0, last)); }, [last, focus, pack, model]);
+  const now = done < pack.laps - 1 ? calls[done - 1] ?? null : null, probs = useFieldProbabilities(pack, model, last);
+  const stops = useMemo(() => realStrategy(pack, focus).stops, [pack, focus]), rows = towerAt(pack, t), me = rows.find((r) => r.ci === focus);
+  const map = useMemo(() => pack.cars.map((c, ci) => ({ key: `c${ci}`, ci, color: c.color, label: ci === focus ? c.code : undefined, tone: ci === focus ? colour : undefined, size: ci === focus ? 1.6 : 1 })), [pack, focus, colour]);
+  const play = () => { if (over) clock.seek(0); clock.setPlaying(over || !clock.playing); };
+  useKey((e) => { if (e.code === "Space" && !(e.target as HTMLElement).closest?.("button")) { e.preventDefault(); play(); } if (e.key === "ArrowRight") clock.seek(done + 1); if (e.key === "ArrowLeft") clock.seek(Math.max(0, p - done < .3 ? done - 1 : done)); });
+
+  const log = useMemo(() => {
+    const o: Item[] = [], word = { S: "Safety car", V: "Virtual safety car", R: "Red flag" } as Record<string, string>;
+    for (let l = 2; l <= lap; l++) { const s = pack.status[l - 1], b = pack.status[l - 2]; if (s !== b) o.push({ key: `f${l}`, lap: l, kind: "flag", text: s === "G" ? "Racing again" : word[s] }); }
+    stops.forEach((s) => s.lap <= done && o.push({ key: `r${s.lap}`, lap: s.lap, kind: "real", text: `${shortTeam(car.team)} pitted for ${COMPOUND_NAME[s.cmp]}s` }));
+    calls.forEach((c, i) => c?.box && !calls[i - 1]?.box && o.push({ key: `a${c.lap}`, lap: c.lap + 1, kind: "ai", text: `BOX-1 said pit, for ${COMPOUND_NAME[c.compound]}s` }));
+    return o.sort((a, b) => b.lap - a.lap || (a.kind === "ai" ? 1 : -1));
+  }, [calls, done, lap, stops, pack, car]);
+
+  return (
+    <div className="game multi watch">
+      <style>{GAME_CSS + CSS}</style>
+      <header className="room gm-top" data-room style={{ ["--room" as any]: colour, ["--on" as any]: inkOn(colour) }}>
+        <div className="gm-lap"><span>{shortName(pack.name)} {pack.year}</span><b className="num">Lap {lap}<small> of {pack.laps}</small></b></div>
+        <div className="wt-car"><b>{car.name}</b><span>{!me || me.out ? "Out of the race" : done < 1 ? `Starts ${ordinal(car.grid || pack.cars.length)}` : <>{ordinal(me.pos)}, on {me.age ? `${COMPOUND_NAME[me.cmp]}s ${plural(me.age, "lap")} old` : `new ${COMPOUND_NAME[me.cmp]}s`}</>}</span></div>
+        <div className="gm-ctl"><button className="btn ghost sm" onClick={play}>{over ? "Replay" : clock.playing ? "Pause" : "Play"}</button><div className="gm-pace" role="group" aria-label="Replay speed">{PACE.map(([l, ms]) => <button key={l} aria-pressed={pace === ms} onClick={() => setPace(ms)}>{l}</button>)}</div></div>
+      </header>
+      <div className="gm-map">
+        <CircuitView pack={pack} time={() => raceTimeAt(pack, clock.now())} cars={map} status={st} follow={follow ? `c${focus}` : null} pitch={46} fallback={<div className="gm-flat"><TrackThumb track={pack.track} size="100%" width={14} /></div>} />
+        {st !== "G" && <div className={`gm-flag ${st}`}>{st === "S" ? "Safety car" : st === "V" ? "Virtual safety car" : "Red flag"}</div>}
+        <button className="btn sm gm-follow" onClick={() => setFollow((f) => !f)}>{follow ? "Whole circuit" : `Follow ${car.code}`}</button>
+      </div>
+      <aside className="gm-tower scroll"><p className="wt-tip">Pick a driver to follow.</p><Tower rows={rows} focus={focus} onFocus={setFocus} probs={probs} /></aside>
+      <Strip pack={pack} calls={calls} stops={stops.map((s) => s.lap)} p={p} threshold={model.threshold} name={car.name} onSeek={clock.seek} />
+      <aside className="wt-side">
+        <section className="wt-ai" aria-live="off">
+          <h2>BOX-1{over ? "" : now ? (now.box ? " would pit" : " would stay out") : done < 1 ? " is watching" : " is done"}</h2>
+          {now && !over ? <><div className="wt-bar" role="img" aria-label={`${Math.round(now.p * 100)}% chance of a stop`}><i style={{ width: `${Math.min(100, now.p * 200)}%` }} className={now.box ? "y" : ""} /><u style={{ left: `${model.threshold * 200}%` }} /></div>
+            <p>{now.p < .01 ? "Under 1" : Math.round(now.p * 100)}% chance of a stop this lap.<Info title="How to read this">Only about 1 lap in 40 has a stop, so even a likely one rarely passes 40%. BOX-1 calls a stop when it passes the white mark, at {Math.round(model.threshold * 100)}%.</Info> {now.box ? "It would fit" : "Next tyre:"} {COMPOUND_NAME[now.compound]} <Tyre c={now.compound} /></p></>
+            : <p>{over ? `It called ${plural(calls.filter((c, i) => c?.box && !calls[i - 1]?.box).length, "stop")} for ${car.code}. ${shortTeam(car.team)} made ${stops.length}.` : "It decides once a lap, using only what the pit wall could know by then."}</p>}
+          {over && <Link className="btn pit sm" to={`/play?race=${pack.id}&driver=${car.code}`}>Run this race yourself</Link>}
+        </section>
+        <Ask pack={pack} code={car.code} lap={Math.max(1, last)} call={now} />
+        <section className="wt-log"><h3 className="h3">{car.name}'s race</h3>{log.length ? <ol>{log.map((i) => <li key={i.key} className={i.kind}><button onClick={() => { clock.seek(Math.max(0, i.lap - 1.2)); }} title="Go back to this lap"><span className="num">Lap {i.lap}</span>{i.text}</button></li>)}</ol> : <p className="dim">Stops and safety cars show up here as they happen.</p>}</section>
+      </aside>
+    </div>
+  );
 }
 
-function PitWall({ pack, model }: { pack: RacePack; model: GbmModel | null }) {
-  const qs = new URLSearchParams(location.search);
-  const winner = Math.max(0, pack.cars.findIndex((c) => c.result.pos === 1));
-  const initFocus = (() => { const d = qs.get("driver"); const i = d ? pack.cars.findIndex((c) => c.code === d) : -1; return i >= 0 ? i : winner; })();
-  const [focus, setFocus] = useState(initFocus);
-  const [speed, setSpeed] = useState(SPEEDS[1].ms);
-  const startLap = Number(qs.get("lap") ?? 0);
-  const clock = useClock({ laps: pack.laps, msPerLap: speed, autoplay: true, startP: startLap ? Math.max(0, startLap - 2) : 0 });
-  const t = raceTimeAt(pack, clock.p);
-  const lap = Math.min(pack.laps, leaderLapAt(pack, t));
-  const done = Math.max(0, Math.floor(clock.p));
-  const st = statusAt(pack, lap);
-  const car = pack.cars[focus];
-  const [tip, hideTip] = onceTip("pw-tip-watch");
-  const [filter, setFilter] = useState<"all" | Kind>("all");
+/** The scrubber is the data: one bar a lap for how likely BOX-1 thought a stop was. Nothing ahead of now is given away. */
+function Strip({ pack, calls, stops, p, threshold, name, onSeek }: { pack: RacePack; calls: (AiCall | null)[]; stops: number[]; p: number; threshold: number; name: string; onSeek: (v: number) => void }) {
+  const el = useRef<HTMLDivElement>(null), N = pack.laps, done = Math.floor(p), at = (e: React.PointerEvent) => { const r = el.current!.getBoundingClientRect(); onSeek(Math.max(0, Math.min(N - .01, ((e.clientX - r.left) / r.width) * N))); };
+  return (
+    <section className="gm-deck wt-strip">
+      <div className="wt-bars" ref={el} role="slider" tabIndex={0} aria-label={`Race position. Bars are BOX-1's chance of a stop for ${name}.`} aria-valuemin={1} aria-valuemax={N} aria-valuenow={Math.min(N, done + 1)} aria-valuetext={`Lap ${Math.min(N, done + 1)}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); at(e); }} onPointerMove={(e) => e.buttons && at(e)}>
+        {Array.from({ length: N }, (_, i) => { const c = i > 0 ? calls[i - 1] : null, seen = i < done; return <span key={i} className={`${seen && pack.status[i] !== "G" ? "sc" : ""}`}><i className={c?.box ? "y" : ""} style={{ height: c ? `${Math.max(5, Math.min(1, c.p / .4) * 100)}%` : "5%", opacity: c ? 1 : .35 }} />{seen && stops.includes(i + 1) && <em />}</span>; })}
+        <b style={{ left: `${(p / N) * 100}%` }} /><s style={{ bottom: `calc(20px + (100% - 20px) * ${threshold / .4})` }} />
+      </div>
+      <div className="wt-key"><span><i style={{ background: "#8d82ff" }} />Chance of a stop</span><span><i style={{ background: "#ffd400" }} />BOX-1 says pit</span><span><i className="dot" />Real stop</span><span className="end">Drag to move through the race</span></div>
+    </section>
+  );
+}
 
-  useKey((e) => {
-    if (e.code === "Space") { e.preventDefault(); clock.setPlaying(!clock.playing); }
-    if (e.key === "ArrowRight") clock.seek(Math.floor(clock.p) + 1);
-    if (e.key === "ArrowLeft") clock.seek(Math.max(0, Math.floor(clock.p) - 1));
-  });
-
-  // ---- the AI strategist shadows the focused car, lap by lap
-  const [calls, setCalls] = useState<(AiCall | null)[]>([]);
-  const callsKey = useRef("");
-  useEffect(() => {
-    const key = `${pack.id}:${focus}`;
-    let arr = callsKey.current === key ? calls.slice() : [];
-    callsKey.current = key;
-    let changed = arr.length === 0 && calls.length !== 0;
-    const upTo = Math.min(done, pack.laps - 2);
-    for (let L = arr.length + 1; L <= upTo; L++) { arr[L - 1] = aiCall(pack, model, L, focus); changed = true; }
-    if (changed) setCalls(arr);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done, focus, pack, model]);
-  const probs = useFieldProbabilities(pack, model, Math.min(done, pack.laps - 2));
-  const cur = calls[Math.min(done, pack.laps - 2) - 1] ?? null;
-  // BOX-1's second opinion for the same car and lap, computed here in the browser
-  const b1model = useAsync(loadBox1, []).data;
-  const second = useMemo(() => {
-    const L = Math.min(done, pack.laps - 2);
-    if (!b1model || L < 1) return null;
-    const f = features(pack, L, focus, liveTyreModel(pack, L));
-    return f ? box1(b1model, FEATURES, f.x, allowedCompounds(pack, L, f.me.used)) : null;
-  }, [b1model, pack, done, focus]);
-
-  // ---- the LLM engineer: radio on big moments, answers questions; streamed step by step
-  const [agent, setAgent] = useState<Record<string, AgentMsg>>({});
-  const asked = useRef(new Set<string>());
-  const run = (key: string, url: string, body: any, base: AgentMsg) => {
-    setAgent((m) => ({ ...m, [key]: base }));
-    const upd = (f: (a: AgentMsg) => AgentMsg) => setAgent((m) => (m[key] ? { ...m, [key]: f(m[key]) } : m));
-    streamPost(url, body, (ev, d) => {
-      if (ev === "step") upd((a) => ({ ...a, steps: [...a.steps, d] }));
-      if (ev === "final") upd((a) => ({ ...a, pending: false, final: d, steps: d.trace?.length ? d.trace : a.steps }));
-      if (ev === "error") upd((a) => ({ ...a, pending: false, error: d.message }));
-    }).catch((e) => upd((a) => ({ ...a, pending: false, error: String(e) })));
-  };
-  const radio = (L: number, reason: string) => {
-    const key = `r:${focus}:${L}`;
-    if (asked.current.has(key) || L < 1 || L >= pack.laps - 1) return;
-    asked.current.add(key);
-    run(key, "/api/engineer/stream", { race_id: pack.id, lap: L, driver: car.code }, { lap: L, reason, pending: true, steps: [], driver: car.code });
-  };
+/** An LLM with tools, for "why?". It only answers when someone asks. */
+function Ask({ pack, code, lap, call }: { pack: RacePack; code: string; lap: number; call: AiCall | null }) {
+  const [text, setText] = useState(""), [list, setList] = useState<Question[]>([]), busy = list[0]?.pending;
   const ask = (q: string) => {
-    const L = Math.max(1, Math.min(done, pack.laps - 2));
-    run(`q:${Date.now()}`, "/api/ask", { race_id: pack.id, lap: L, driver: car.code, question: q }, { lap: L, reason: "question", pending: true, steps: [], q, driver: car.code });
-    setFilter("all");
-  };
-  useEffect(() => {
-    const L = Math.min(done, pack.laps - 2);
-    const c = calls[L - 1], prev = calls[L - 2];
-    if (c?.box && !prev?.box) radio(L, "AI box call");
-    const s = statusAt(pack, L), ps = statusAt(pack, L - 1);
-    if ((s === "S" || s === "V") && ps === "G") radio(L, s === "S" ? "Safety car" : "VSC");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calls, done]);
-
-  // ---- feed
-  const feed = useMemo(() => {
-    const items: FeedItem[] = [];
-    for (const m of pack.rc) {
-      if (m.t > t) break;
-      const up = m.msg.toUpperCase();
-      const important = /SAFETY CAR|VSC|RED FLAG|CHEQUERED|RESUME/.test(up) || (m.d === car.n && /PENALTY|INVESTIGATION/.test(up));
-      if (important) items.push({ key: `rc${m.t}${m.msg}`, t: m.t, kind: "rc", who: `Race control · lap ${m.lap ?? "—"}`, msg: m.msg.charAt(0) + m.msg.slice(1).toLowerCase() });
-    }
-    realStrategy(pack, focus).stops.forEach((s) => {
-      const at = car.x[s.lap - 1];
-      const stop = car.pits.find((p) => p.lap === s.lap)?.stop;
-      if (at != null && at <= t) items.push({ key: `real${s.lap}`, t: at, kind: "real", who: `${car.team} · lap ${s.lap}`, msg: `Boxed for ${COMPOUND_NAME[s.cmp]}s`, why: stop ? `${stop}s stationary` : undefined });
-    });
-    calls.forEach((c, i) => {
-      if (!c || !c.box || calls[i - 1]?.box) return;
-      const at = pack.lead[c.lap] ?? 0;
-      if (at > t) return;
-      items.push({ key: `ai${c.lap}`, t: at + 0.01, kind: "ai", who: `AI strategist · lap ${c.lap} · ${Math.round(c.p * 100)}% sure`, msg: `I'd box ${car.code} now, for ${COMPOUND_NAME[c.engine.compound]}s`, why: c.engine.reasons[0] });
-    });
-    for (const [k, v] of Object.entries(agent)) {
-      if (!v.q && v.driver !== car.code) continue;
-      const at = (pack.lead[v.lap] ?? 0) + 0.02;
-      const f = v.final;
-      const model = f?.model ? String(f.model).replace("@cf/", "").replace(/^meta\//, "") : null;
-      if (v.q) {
-        items.push({
-          key: k, t: v.pending ? Number.MAX_SAFE_INTEGER : Math.max(at, t - 0.001), kind: "ask", q: v.q, pending: v.pending, steps: v.steps,
-          who: v.pending ? "Engineer · looking at the data" : v.error ? "Engineer · unavailable" : `Engineer · ${f?.source === "llm" ? model : "no model available"}${f?.cached ? " · cached" : ""} · lap ${v.lap}`,
-          msg: v.pending ? "" : v.error ? "Couldn't reach the engineer. Try again in a moment." : f?.answer,
-        });
-      } else {
-        items.push({
-          key: k, t: at, kind: "llm", pending: v.pending, steps: v.steps,
-          who: v.pending ? `Engineer · ${v.reason.toLowerCase()}` : v.error ? "Engineer · unavailable" : `Engineer · ${f?.source === "llm" ? model : "rules fallback"}${f?.cached ? " · cached" : ""} · lap ${v.lap}`,
-          msg: v.pending ? "" : v.error ? "Radio check failed." : /^(box|stay)/i.test(f?.radio ?? "") ? f.radio : `${f?.call === "BOX" ? "Box" : "Stay out"} — ${f?.radio}`,
-          why: f?.reasoning,
-        });
-      }
-    }
-    return items.sort((a, b) => b.t - a.t).slice(0, 50);
-  }, [pack, t, focus, calls, agent, car]);
-  const shown = feed.filter((f) => filter === "all" || f.kind === filter || (filter === "llm" && f.kind === "ask"));
-
-  const rows = towerAt(pack, t);
-  const trackCars = pack.cars.map((c, ci) => ({ key: `c${ci}`, ci, color: c.color, code: c.code, t, focus: ci === focus }));
-  const myRow = rows.find((r) => r.ci === focus && !r.ghost);
-  const ahead = myRow ? rows.find((r) => !r.ghost && r.pos === myRow.pos - 1) : null;
-  const realStops = realStrategy(pack, focus).stops;
-  const fired = calls.map((c, i) => (c?.box && !calls[i - 1]?.box ? c.lap + 1 : null)).filter((x): x is number => x != null);
-  const w = pack.weather[lap - 1];
-  const finished = clock.p >= pack.laps;
-
-  return (
-    <div className="pitwall watch">
-      <style>{WATCH_CSS}</style>
-      {/* ---- header */}
-      <div className="pw-top">
-        <div style={{ minWidth: 0 }}>
-          <Link to="/races" className="dim" style={{ fontSize: 14.5 }}>← All races</Link>
-          <div className="display" style={{ fontSize: 32, lineHeight: 1, marginTop: 2, textTransform: "uppercase" }}>{pack.name.replace(" Grand Prix", " GP")} <span className="dim" style={{ fontWeight: 500 }}>{pack.year}</span></div>
-        </div>
-        <div className="pw-lap">
-          <span className="dim" style={{ fontSize: 15, fontFamily: "var(--display)", fontStretch: "var(--cond)", fontWeight: 600, textTransform: "uppercase" }}>Lap</span>
-          <span className="num" style={{ fontSize: 48, lineHeight: 0.9 }}>{lap}</span>
-          <span className="muted">/ {pack.laps}</span>
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span className={`tag ${st === "G" ? "green" : st === "R" ? "red" : "amber"}`}><span className="dot" />{st === "G" ? "Green flag" : st === "S" ? "Safety car" : st === "V" ? "Virtual safety car" : "Red flag"}</span>
-          {w && w[1] != null && <span className="tag">{w[2] ? "Rain · " : ""}Track {Math.round(w[1])}°C</span>}
-        </div>
-        <div className="pw-controls">
-          <button className="btn sm ghost" onClick={() => (finished ? (clock.seek(0), clock.setPlaying(true)) : clock.setPlaying(!clock.playing))} style={{ width: 96 }} aria-label={clock.playing ? "Pause" : "Play"}>
-            {clock.playing ? "❚❚ Pause" : finished ? "↺ Replay" : "▶ Play"}
-          </button>
-          <div className="seg" role="group" aria-label="Replay speed">{SPEEDS.map((s) => <button key={s.ms} className={s.ms === speed ? "on" : ""} onClick={() => setSpeed(s.ms)}>{s.label}</button>)}</div>
-          <Info title="Replay speed">At 1× a lap takes {(SPEEDS[1].ms / 1000).toFixed(1)} seconds, about 20 times faster than real time. Safety-car laps take the same time as racing laps. <b>Space</b> plays or pauses, <b>← →</b> step a lap.</Info>
-        </div>
-      </div>
-      <Scrubber pack={pack} p={clock.p} onSeek={(v) => clock.seek(v)} stops={realStops.map((s) => s.lap)} fired={fired} />
-      <div className="scrub-legend">
-        <span className="legend"><i style={{ background: "var(--real)" }} />{car.code}'s real stops</span>
-        <span className="legend"><i style={{ background: "var(--ai)" }} />AI would have boxed</span>
-        <span className="legend"><i style={{ background: "var(--flag)" }} />Safety car</span>
-        <span className="dim" style={{ marginLeft: "auto" }}>Drag to jump to any lap</span>
-      </div>
-
-      {tip && (
-        <div className="onboard fade-in">
-          <span className="onboard-dot" />
-          <div>You're following <b style={{ color: car.color }}>{car.name}</b>. Every lap, the AI decides whether it would pit this car. Compare it with what {car.team} actually did, in the radio on the right. <b>Click any driver</b> in the timing tower to follow them instead.</div>
-          <button className="btn sm ghost" onClick={hideTip}>Got it</button>
-        </div>
-      )}
-
-      {/* ---- main grid */}
-      <div className="pw-grid">
-        <div className="panel pw-tower">
-          <div className="panel-h">Timing <span className="sub">· click a driver to follow</span></div>
-          <div className="scroll" style={{ maxHeight: "calc(100vh - 250px)" }}>
-            <Tower rows={rows} focus={focus} onFocus={setFocus} probs={probs} showProb />
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-          <div className="panel flat map-panel">
-            <TrackMap pack={pack} t={t} cars={trackCars} status={st} height="clamp(240px, 52vh, 460px)" />
-          </div>
-
-          <div className="panel focus-card">
-            <div className="fc-head">
-              <span style={{ width: 6, alignSelf: "stretch", background: car.color }} />
-              <div style={{ minWidth: 0 }}>
-                <div className="display" style={{ fontSize: 28, lineHeight: 1, textTransform: "uppercase" }}>{car.name}</div>
-                <div className="dim" style={{ fontSize: 14.5 }}>{car.team}</div>
-              </div>
-              <div className="fc-stats">
-                <Stat2 k="Position" v={myRow?.pos ? `P${myRow.pos}` : "—"} />
-                <Stat2 k="Tyres" v={<span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Tyre c={myRow?.cmp} />{myRow?.age ?? 0} laps</span>} />
-                <Stat2 k="Gap ahead" v={ahead && myRow ? `${Math.max(0, myRow.x - ahead.x).toFixed(1)}s` : "—"} />
-                <Stat2 k="Last lap" v={fmtLap(myRow?.lastLap)} />
-              </div>
-            </div>
-
-            <div className="fc-verdict">
-              <div className="board fc-board">
-                <div className="fcb-k">AI call · {car.code} · lap {Math.max(1, done)}
-                  <Info title="How the AI decides">A learned model, trained on 2023–2025 pit stops, says <b>when</b> a team would box. A race simulator compares stopping now with staying out and picks the <b>tyre</b>. Neither sees anything after the current lap.</Info>
-                </div>
-                {cur ? (
-                  <>
-                    <div className={`plate fcb-v${cur.box ? " y" : ""}`}>{cur.box ? <>Box → {COMPOUND_NAME[cur.engine.compound]}</> : "Stay out"}</div>
-                    <div className="fcb-why">{cur.box && cur.engine.call === "STAY"
-                      ? <>Real pit walls usually box from this spot, so the learned model calls it. The simulator alone would wait: {cur.engine.reasons[0]?.replace(/^./, (c) => c.toLowerCase())}</>
-                      : cur.engine.reasons[0]}</div>
-                    <div className="fcb-row">
-                      <span>Pit chance <b className="plate">{Math.round(cur.p * 100)}%</b></span>
-                      {second && (
-                        <span title="BOX-1, our own decision model, run on the same lap">BOX-1 <b className="plate">{second.box ? "box" : "stay"} {Math.round(second.pBox * 100)}%</b> · next tyre <b className="plate">{COMPOUND_NAME[second.best]}</b>
-                          <Info title="A second opinion">BOX-1 is Pit Wall's own decision-only model. It answers the same two questions (box? which tyre?) with calibrated probabilities, and it runs right here in your browser.</Info>
-                        </span>
-                      )}
-                    </div>
-                  </>
-                ) : <div className="plate fcb-v" style={{ color: "#7d838d" }}>{done < 1 ? "Lights out soon" : "Chequered flag"}</div>}
-              </div>
-              {cur && (
-                <div className="fc-side">
-                  <button className="btn ai sm" onClick={() => ask(`Why does the AI say ${cur.box ? "box" : "stay out"} for ${car.code} on lap ${cur.lap}?`)}>Ask the engineer why</button>
-                  <details className="more">
-                    <summary>The simulator's plans</summary>
-                    <ul className="pw-reasons">
-                      {cur.engine.reasons.slice(1, 4).map((r, i) => <li key={i}>{r}</li>)}
-                      {cur.engine.boxNow && <li>If we box now: {cur.engine.boxNow.stops.map((s) => `lap ${s.lap} ${COMPOUND_NAME[s.cmp]}`).join(" → ")}</li>}
-                      {cur.engine.stayOut && <li>If we stay out: {cur.engine.stayOut.stops.map((s) => `lap ${s.lap} ${COMPOUND_NAME[s.cmp]}`).join(" → ") || "no more stops"}</li>}
-                    </ul>
-                  </details>
-                </div>
-              )}
-            </div>
-
-            <div style={{ padding: "4px 20px 18px", display: "grid", gap: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontFamily: "var(--display)", fontStretch: "var(--cond)", fontSize: 17, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".03em", display: "flex", gap: 8, alignItems: "center" }}>Pit chance, lap by lap
-                  <Info>Each bar is the learned model's pit probability for {car.code} on that lap. Solid bars crossed the AI's threshold. Black ticks along the bottom are the team's real stops.</Info>
-                </span>
-                <span style={{ display: "flex", gap: 14 }}>
-                  <span className="legend"><i style={{ background: "var(--ai)" }} />AI says box</span>
-                  <span className="legend"><i style={{ background: "var(--real)" }} />Real stop</span>
-                </span>
-              </div>
-              <ProbStrip laps={pack.laps} probs={calls.map((c) => c?.p ?? null)} stops={realStops.map((s) => s.lap)} aiStops={fired} current={clock.p} threshold={model?.threshold ?? 0.5} />
-              <StintBar pack={pack} ci={focus} stops={realStops} label="Real" color="var(--muted)" upTo={done} />
-            </div>
-          </div>
-        </div>
-
-        <div className="panel pw-feed">
-          <div className="panel-h">Team radio <span className="end"><span className="tag ai"><span className="wave"><i /><i /><i /><i /><i /></span>Live</span></span></div>
-          <div className="feed-filters">{FILTERS.map((f) => <button key={f.id} className={`chip${filter === f.id ? " on" : ""}`} onClick={() => setFilter(f.id)}>{f.label}</button>)}</div>
-          <div className="scroll feed-list">
-            {shown.length === 0 && <div className="dim" style={{ fontSize: 14, lineHeight: 1.6, padding: "6px 4px" }}>Quiet so far. The AI speaks up when it would pit {car.code}, the real team's stops appear as they happen, and the engineer joins for safety cars. You can also ask it anything below.</div>}
-            {shown.map((f) => <RadioCard key={f.key} f={f} />)}
-          </div>
-          <AskBox onAsk={ask} driver={car.code} lap={done} />
-        </div>
-      </div>
-      <div className="wrap dim" style={{ fontSize: 13, padding: "14px 28px 28px", maxWidth: "none" }}>
-        <Link to={`/play?race=${pack.id}&driver=${car.code}`} className="link" style={{ color: "var(--you)" }}>Think you'd do better? Play this race as {car.code}</Link>
-      </div>
-    </div>
-  );
-}
-
-function Stat2({ k, v }: { k: string; v: React.ReactNode }) {
-  return <div><div className="dim" style={{ fontSize: 13.5 }}>{k}</div><div className="num" style={{ fontSize: 21 }}>{v}</div></div>;
-}
-
-function RadioCard({ f }: { f: FeedItem }) {
-  const cls = f.kind === "real" ? "real" : f.kind === "rc" ? "rc" : f.kind === "ask" || f.kind === "llm" ? "eng" : "";
-  return (
-    <div className={`radio fade-in ${cls}`}>
-      {f.q && <div className="q">“{f.q}”</div>}
-      <div className="who">{(f.kind === "llm" || f.kind === "ask") && <span className="wave" style={{ color: "var(--purple)" }}><i /><i /><i /><i /><i /></span>}{f.who}</div>
-      {f.msg && <div className={f.kind === "ask" ? "answer" : "msg"}>{f.msg}</div>}
-      {f.why && <div className="why">{f.why}</div>}
-      {f.steps && f.steps.length > 0 && (
-        <details className="steps" open={f.pending}>
-          <summary>{f.pending ? "Working" : "How it got there"} · {f.steps.filter((s) => s.kind === "tool").length} tool calls</summary>
-          <ol>
-            {f.steps.map((s, i) => (
-              <li key={i} className={s.kind}>
-                <span className="sn">{s.kind === "tool" ? s.name.replace(/_/g, " ") : "model"}</span>
-                <span className="ss">{s.summary ?? ""}</span>
-                <span className="sm">{s.ms}ms</span>
-              </li>
-            ))}
-            {f.pending && <li className="model"><span className="spinner" style={{ width: 12, height: 12 }} /></li>}
-          </ol>
-        </details>
-      )}
-      {f.pending && !f.steps?.length && <div style={{ marginTop: 8 }}><span className="spinner" style={{ width: 14, height: 14 }} /></div>}
-    </div>
-  );
-}
-
-function AskBox({ onAsk, driver, lap }: { onAsk: (q: string) => void; driver: string; lap: number }) {
-  const [q, setQ] = useState("");
-  const sugg = [`Why hasn't ${driver} pitted yet?`, "Who's on the oldest tyres?", `Could ${driver} undercut the car ahead?`];
-  const go = (s: string) => { if (s.trim().length >= 3 && lap >= 1) { onAsk(s.trim()); setQ(""); } };
-  return (
-    <div className="askbox">
-      <div className="ask-sugg">{sugg.map((s) => <button key={s} className="chip" onClick={() => go(s)} disabled={lap < 1}>{s}</button>)}</div>
-      <form onSubmit={(e) => { e.preventDefault(); go(q); }} style={{ display: "flex", gap: 8 }}>
-        <input className="field" value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} placeholder={lap < 1 ? "Available from lap 1" : `Ask about the race so far…`} disabled={lap < 1} aria-label="Ask the engineer" style={{ flex: 1, height: 42 }} />
-        <button className="btn ai sm" style={{ height: 42 }} disabled={q.trim().length < 3 || lap < 1}>Ask</button>
-      </form>
-      <div className="dim" style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
-        An LLM agent answers using the race data up to this lap.
-        <Info title="What happens when you ask">Your question goes to an LLM agent (Llama 3.3 70B on free tiers) that calls the same tools as the AI: timing tower, tyre model, race simulator, pit model, race control. It can't see past the current lap. You'll see each tool call as it happens.</Info>
-      </div>
-    </div>
-  );
-}
-
-export function Scrubber({ pack, p, onSeek, stops = [], fired = [], aiStops = [], youStops = [] }: { pack: RacePack; p: number; onSeek?: (p: number) => void; stops?: number[]; fired?: number[]; aiStops?: number[]; youStops?: number[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const N = pack.laps;
-  const seek = (e: React.PointerEvent) => {
-    if (!onSeek || !ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    onSeek(Math.max(0, Math.min(N, ((e.clientX - r.left) / r.width) * N)));
+    if (!q.trim() || busy) return; const id = Date.now(), upd = (f: (x: Question) => Question) => setList((l) => l.map((x) => (x.id === id ? f(x) : x))); setText(""); setList((l) => [{ id, q, lap, pending: true, steps: [] }, ...l.slice(0, 5)]);
+    streamPost("/api/ask", { race_id: pack.id, lap, driver: code, question: q }, (ev, d) => { if (ev === "step") upd((x) => ({ ...x, steps: [...x.steps, d] })); if (ev === "final") upd((x) => ({ ...x, pending: false, answer: d.answer, model: d.source === "llm" ? String(d.model ?? "").replace("@cf/", "").replace(/^meta\//, "") : undefined, steps: d.trace?.length ? d.trace : x.steps })); if (ev === "error") upd((x) => ({ ...x, pending: false, error: true })); }).then(() => upd((x) => (x.pending ? { ...x, pending: false, error: true } : x))).catch(() => upd((x) => ({ ...x, pending: false, error: true })));
   };
   return (
-    <div className="pw-scrub" ref={ref} role="slider" aria-label="Race progress" aria-valuemin={0} aria-valuemax={N} aria-valuenow={Math.floor(p)}
-      onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); seek(e); }} onPointerMove={(e) => e.buttons && seek(e)} style={{ cursor: onSeek ? "pointer" : "default" }}>
-      {pack.status.split("").map((s, i) => s !== "G" && <div key={i} style={{ position: "absolute", left: `${(i / N) * 100}%`, width: `${100 / N}%`, top: 0, bottom: 0, background: s === "R" ? "var(--red)" : "var(--flag)", opacity: s === "V" ? 0.45 : 0.9 }} />)}
-      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(p / N) * 100}%`, background: "rgba(255,255,255,.07)" }} />
-      {stops.map((l) => <div key={`s${l}`} title={`Real stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, bottom: 1, width: 3, height: 8, borderRadius: 1, background: "var(--real)" }} />)}
-      {fired.map((l) => <div key={`f${l}`} title={`AI would box, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, top: 1, width: 3, height: 8, borderRadius: 1, background: "var(--ai)" }} />)}
-      {aiStops.map((l) => <div key={`a${l}`} title={`AI stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, top: 1, width: 3, height: 8, borderRadius: 1, background: "var(--ai)" }} />)}
-      {youStops.map((l) => <div key={`y${l}`} title={`Your stop, lap ${l}`} style={{ position: "absolute", left: `${((l - 0.5) / N) * 100}%`, bottom: 1, width: 3, height: 8, borderRadius: 1, background: "var(--you)" }} />)}
-      <div style={{ position: "absolute", left: `${(p / N) * 100}%`, top: -4, bottom: -4, width: 2, borderRadius: 1, background: "var(--text)" }} />
-      {[...Array(Math.floor(N / 10))].map((_, i) => <span key={i} className="mono" style={{ position: "absolute", left: `${(((i + 1) * 10) / N) * 100}%`, top: 22, fontSize: 11, color: "var(--dim)", transform: "translateX(-50%)" }}>{(i + 1) * 10}</span>)}
-    </div>
+    <section className="wt-ask">
+      <h3 className="h3">Ask the engineer<Info title="The engineer">A language model that can look things up with nine tools: timing, tyre wear, the simulator and BOX-1. It only sees the race up to this lap. It explains; BOX-1 makes the calls.</Info></h3>
+      <form onSubmit={(e) => { e.preventDefault(); ask(text); }}><input className="field" value={text} maxLength={200} placeholder={`Ask about ${code}`} aria-label="Your question" onChange={(e) => setText(e.target.value)} /><button className="btn" disabled={busy || text.trim().length < 3}>Ask</button></form>
+      {!list.length && <div className="wt-sug">{[`Why does BOX-1 say ${call?.box ? "pit" : "stay out"}?`, "Who is a threat right now?", "How worn are the tyres?"].map((q) => <button key={q} className="link" onClick={() => ask(q)}>{q}</button>)}</div>}
+      {list.map((x) => <div key={x.id} className="wt-qa"><b>{x.q}</b>{x.pending ? <p className="dim">{x.steps.length ? `Checking ${x.steps[x.steps.length - 1].name.replace(/_/g, " ")}…` : "Looking at the race…"}</p> : <p>{x.error ? "The engineer didn't answer. Try again in a minute." : x.answer}</p>}{!x.pending && x.steps.some((s) => s.kind === "tool") && <details><summary>What it looked up</summary><ul>{x.steps.filter((s) => s.kind === "tool").map((s, i) => <li key={i}>{s.name.replace(/_/g, " ")}{s.summary ? `: ${s.summary}` : ""}</li>)}</ul>{x.model && <small>{x.model}</small>}</details>}</div>)}
+    </section>
   );
 }
 
-const WATCH_CSS = `
-.scrub-legend { display: flex; gap: 18px; padding: 0 28px; margin: -8px 0 16px; font-size: 14px; flex-wrap: wrap; align-items: center; }
-.onboard { margin: 0 28px 16px; display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-left: 4px solid var(--ai); background: var(--s1); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15.5px; color: var(--muted); line-height: 1.5; }
-.onboard b { color: var(--text); }
-.onboard-dot { display: none; }
-.map-panel { padding: 8px 12px; }
-.focus-card { overflow: hidden; }
-.fc-head { display: flex; gap: 14px; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--line-2); flex-wrap: wrap; }
-.fc-stats { display: flex; gap: 26px; margin-left: auto; flex-wrap: wrap; }
-.fc-verdict { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 16px; padding: 16px 18px; align-items: start; }
-.fc-board { padding: 14px 16px; display: grid; gap: 6px; }
-.fcb-k { font-family: var(--display); font-stretch: var(--cond); font-weight: 600; font-size: 15px; letter-spacing: .05em; text-transform: uppercase; color: #7d838d; display: flex; gap: 8px; align-items: center; }
-.fcb-k .info, .fcb-row .info { border-color: #555b65; color: #7d838d; }
-.fcb-v { font-size: clamp(34px, 3.6vw, 50px); }
-.fcb-why { color: #c3c8d0; font-size: 15px; max-width: 560px; }
-.fcb-row { display: flex; gap: 20px; flex-wrap: wrap; color: #7d838d; font-size: 14.5px; margin-top: 4px; padding-top: 8px; border-top: 1px solid #262a31; align-items: center; }
-.fcb-row span { display: inline-flex; gap: 6px; align-items: baseline; }
-.fcb-row b { color: var(--board-ink); font-size: 19px; }
-.fc-side { display: grid; gap: 10px; justify-items: end; }
-.more summary { cursor: pointer; font-size: 14px; color: var(--muted); list-style: none; text-align: right; }
-.more summary::-webkit-details-marker { display: none; }
-.more summary::after { content: " ▾"; }
-.more[open] summary::after { content: " ▴"; }
-.more .pw-reasons { margin-top: 10px; max-width: 340px; font-size: 14px; }
-.pw-feed { display: flex; flex-direction: column; max-height: calc(100vh - 210px); }
-.feed-filters { display: flex; gap: 6px; padding: 12px 14px 4px; flex-wrap: wrap; }
-.feed-filters .chip.on { color: var(--bg); background: var(--text); border-color: var(--text); }
-.feed-list { flex: 1; padding: 10px 14px; display: grid; gap: 8px; align-content: start; min-height: 160px; }
-.radio.eng { border-left-color: var(--purple); }
-.radio .q { font-family: var(--display); font-stretch: var(--cond); font-weight: 600; font-size: 19px; color: var(--text); margin-bottom: 6px; line-height: 1.2; }
-.radio .answer { font-size: 15.5px; line-height: 1.55; color: var(--text); margin-top: 6px; }
-.steps { margin-top: 10px; }
-.steps summary { cursor: pointer; font-size: 13.5px; color: var(--dim); }
-.steps ol { list-style: none; margin: 8px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-2); display: grid; gap: 5px; }
-.steps li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; font-size: 13.5px; align-items: baseline; }
-.steps li .sn { font-family: var(--display); font-stretch: var(--cond); font-weight: 600; color: var(--muted); white-space: nowrap; }
-.steps li.tool .sn { color: var(--ai); }
-.steps li .ss { color: var(--dim); min-width: 0; }
-.steps li .sm { color: var(--dim); font-size: 12.5px; }
-.askbox { border-top: 1px solid var(--line-2); padding: 12px 14px 14px; display: grid; gap: 10px; }
-.ask-sugg { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.ask-sugg .chip { white-space: nowrap; text-transform: none; font-family: var(--ui); font-weight: 500; font-size: 13.5px; letter-spacing: 0; }
-@media (max-width: 820px) { .fc-verdict { grid-template-columns: 1fr; } .fc-side { justify-items: start; } .more summary { text-align: left; } .fc-stats { margin-left: 0; gap: 18px; } .scrub-legend, .onboard { margin-left: 16px; margin-right: 16px; } .scrub-legend { padding: 0; } .pw-feed { max-height: none; } }
+const CSS = `
+.game.multi.watch { grid-template-columns: 318px minmax(0, 1fr) 340px; }
+.wt-car { display: grid; line-height: 1.25; } .wt-car b { font-size: 22px; letter-spacing: -.03em; font-weight: 700; } .wt-tip { padding: 10px 14px 4px; font-size: 14.5px; color: var(--muted); }
+.gm-deck.wt-strip { background: var(--text); color: #fff; border: 0; display: grid; gap: 10px; padding: 18px 24px 16px; min-height: 0; }
+.wt-bars { position: relative; display: flex; gap: 2px; height: 92px; cursor: ew-resize; touch-action: none; border-radius: 4px; } .wt-bars > span { flex: 1; position: relative; padding-bottom: 20px; display: flex; align-items: flex-end; min-width: 0; } .wt-bars > span.sc { background: rgb(255 212 0 / .13); } .wt-bars i { width: 100%; background: #8d82ff; border-radius: 2px 2px 0 0; } .wt-bars i.y { background: var(--pit); } .wt-bars em { position: absolute; left: 50%; bottom: 4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; }
+.wt-bars > b { position: absolute; top: -5px; bottom: -2px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #fff; } .wt-bars > s { position: absolute; left: 0; right: 0; height: 1px; background: rgb(255 255 255 / .3); pointer-events: none; }
+.wt-key { display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 14px; color: #c9c7de; } .wt-key span { display: inline-flex; gap: 7px; align-items: center; } .wt-key i { width: 11px; height: 11px; border-radius: 3px; } .wt-key .dot { border-radius: 50%; background: #fff; } .wt-key .end { margin-left: auto; }
+.wt-side { grid-area: room; background: var(--s1); overflow-y: auto; scrollbar-width: thin; min-height: 0; } .wt-side > section { padding: 20px 22px; } .wt-side > section + section { border-top: 1px solid var(--line); }
+.wt-ai { background: var(--ai); color: #fff; } .wt-ai h2 { font-size: 27px; font-weight: 740; letter-spacing: -.045em; line-height: 1.05; } .wt-ai p { margin-top: 10px; font-size: 15.5px; line-height: 1.5; min-height: 3em; } .wt-ai .btn { margin-top: 14px; } .wt-bar { position: relative; height: 12px; border-radius: 6px; background: rgb(255 255 255 / .2); margin-top: 16px; } .wt-bar i { display: block; height: 100%; min-width: 4px; border-radius: 6px; background: #fff; transition: width var(--move); } .wt-bar i.y { background: var(--pit); } .wt-bar u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #fff; }
+.wt-ask .h3 { display: flex; align-items: center; gap: 7px; } .wt-ask form { display: flex; gap: 6px; margin-top: 12px; } .wt-ask input { flex: 1; width: 0; min-height: 44px; font-size: 16px; padding: 0 16px; } .wt-ask .btn { min-height: 44px; padding: 0 18px; font-size: 15px; } .wt-sug { display: grid; gap: 8px; justify-items: start; margin-top: 14px; font-size: 15px; } .wt-sug .link { text-align: left; font-weight: 480; }
+.wt-qa { margin-top: 16px; font-size: 15px; line-height: 1.5; } .wt-qa p { margin-top: 4px; } .wt-qa details { margin-top: 6px; color: var(--muted); font-size: 14px; } .wt-qa summary { cursor: pointer; } .wt-qa ul { margin: 6px 0; padding-left: 18px; }
+.wt-log ol { list-style: none; margin: 12px 0 0; padding: 0; } .wt-log li button { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; width: 100%; padding: 8px 0; border: 0; background: none; text-align: left; cursor: pointer; font-size: 15px; line-height: 1.4; } .wt-log li span { color: var(--dim); } .wt-log li.ai button { color: var(--ai); font-weight: 580; } .wt-log li.real button { font-weight: 580; } .wt-log p { margin-top: 8px; font-size: 15px; }
+@media (max-width: 1180px) and (min-width: 901px) { .game.multi.watch { grid-template-columns: 270px minmax(0, 1fr) 290px; } }
+@media (max-width: 900px) { .game.multi.watch { padding-bottom: 0; display: flex; flex-direction: column; } .watch .gm-tower { order: 5; } .watch .wt-side { overflow: visible; } .gm-deck.wt-strip { position: relative; border-radius: 0; box-shadow: none; padding: 16px; } .wt-bars { gap: 1px; height: 78px; touch-action: pan-y; } .wt-car { order: 3; width: 100%; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .wt-car b { font-size: 18px; } .wt-key .end { display: none; } }
 `;

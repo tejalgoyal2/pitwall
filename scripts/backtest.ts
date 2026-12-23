@@ -32,10 +32,12 @@ interface Tally {
   tp: number; fp: number; fn: number; tn: number;
   tol_tp: number; tol_fp: number; tol_fn: number;
   epi: number; epiHit: number; stops: number; stopsCalled: number; timing: number[]; cmpOk: number; cmpN: number;
+  /** tyre choice on every real stop, called or not, and how often the answer was simply Hard */
+  allN: number; allOk: number; allHard: number; cmpHard: number;
   byCat: Record<string, { n: number; hit: number }>; ms: number; calls: number;
   examples: { race: number; code: string; lap: number; kind: "miss" | "false"; cat?: string }[];
 }
-const blank = (): Tally => ({ tp: 0, fp: 0, fn: 0, tn: 0, tol_tp: 0, tol_fp: 0, tol_fn: 0, epi: 0, epiHit: 0, stops: 0, stopsCalled: 0, timing: [], cmpOk: 0, cmpN: 0, byCat: {}, ms: 0, calls: 0, examples: [] });
+const blank = (): Tally => ({ tp: 0, fp: 0, fn: 0, tn: 0, tol_tp: 0, tol_fp: 0, tol_fn: 0, epi: 0, epiHit: 0, stops: 0, stopsCalled: 0, timing: [], cmpOk: 0, cmpN: 0, allN: 0, allOk: 0, allHard: 0, cmpHard: 0, byCat: {}, ms: 0, calls: 0, examples: [] });
 
 function shadow(ds: Decider[], races: RacePack[]): Record<string, Tally> {
   const T: Record<string, Tally> = Object.fromEntries(ds.map((d) => [d.id, blank()]));
@@ -74,12 +76,13 @@ function shadow(ds: Decider[], races: RacePack[]): Record<string, Tally> {
           t.stops++;
           const cat = (t.byCat[a.cat] ??= { n: 0, hit: 0 });
           cat.n++;
+          if (a.cmp && comps[a.lap - 2]) { t.allN++; if (comps[a.lap - 2] === a.cmp) t.allOk++; if (a.cmp === "H") t.allHard++; }
           // called it in the window [a-3, a-1] (call lap) i.e. in-lap within -2..0 of the real one
           const e = eps.find((e) => e.lap + 1 >= a.lap - 2 && e.lap + 1 <= a.lap + 1);
           if (e) {
             t.stopsCalled++; cat.hit++; t.timing.push(e.lap + 1 - a.lap);
             const k = e.lap - 1;
-            if (a.cmp) { t.cmpN++; if (comps[k] === a.cmp) t.cmpOk++; }
+            if (a.cmp) { t.cmpN++; if (comps[k] === a.cmp) t.cmpOk++; if (a.cmp === "H") t.cmpHard++; }
           } else if (t.examples.length < 400) t.examples.push({ race: pack.id, code: car.code, lap: a.lap, kind: "miss", cat: a.cat });
         }
       }
@@ -88,12 +91,38 @@ function shadow(ds: Decider[], races: RacePack[]): Record<string, Tally> {
   return T;
 }
 
+/** Adds per-race tallies up; the bootstrap resamples the same per-race tallies. */
+function merge(ts: Tally[]): Tally {
+  const o = blank();
+  for (const t of ts) {
+    for (const k of Object.keys(o) as (keyof Tally)[]) if (typeof o[k] === "number") (o as any)[k] += t[k] as number;
+    o.timing.push(...t.timing); o.examples.push(...t.examples);
+    for (const [k, v] of Object.entries(t.byCat)) { const c = (o.byCat[k] ??= { n: 0, hit: 0 }); c.n += v.n; c.hit += v.hit; }
+  }
+  return o;
+}
+
+/** 95% intervals from resampling whole races, because stops in one race are not independent. */
+function bootstrap(perRace: Record<string, Tally>[], ids: string[], pairs: [string, string][], B = 4000) {
+  let seed = 2026; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const f1 = (idx: number[], id: string) => { let e = 0, eh = 0, s = 0, sc = 0; for (const i of idx) { const t = perRace[i][id]; e += t.epi; eh += t.epiHit; s += t.stops; sc += t.stopsCalled; } const p = e ? eh / e : 0, r = s ? sc / s : 0; return p + r ? (2 * p * r) / (p + r) : 0; };
+  const draws: Record<string, number[]> = Object.fromEntries(ids.map((i) => [i, []])), diff: Record<string, number[]> = {};
+  for (let b = 0; b < B; b++) {
+    const idx = perRace.map(() => Math.floor(rnd() * perRace.length)), v: Record<string, number> = {};
+    for (const id of ids) { v[id] = f1(idx, id); draws[id].push(v[id]); }
+    for (const [a, c] of pairs) (diff[`${a}|${c}`] ??= []).push(v[a] - v[c]);
+  }
+  const q = (a: number[]) => { a.sort((x, y) => x - y); return [a[Math.floor(a.length * 0.025)], a[Math.floor(a.length * 0.975)]]; };
+  return { f1: Object.fromEntries(ids.map((i) => [i, q(draws[i])])), diff: Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, q(v)])), samples: B };
+}
+
 function summarise(t: Tally) {
   const p = t.epi ? t.epiHit / t.epi : 0, r = t.stops ? t.stopsCalled / t.stops : 0;
   const lp = t.tp + t.fp ? t.tp / (t.tp + t.fp) : 0, lr = t.tp + t.fn ? t.tp / (t.tp + t.fn) : 0;
   const mean = t.timing.length ? t.timing.reduce((a, b) => a + b, 0) / t.timing.length : null;
   return {
-    event: { precision: p, recall: r, f1: p + r ? (2 * p * r) / (p + r) : 0, calls: t.epi, stops: t.stops, meanTiming: mean, compoundAcc: t.cmpN ? t.cmpOk / t.cmpN : null },
+    event: { precision: p, recall: r, f1: p + r ? (2 * p * r) / (p + r) : 0, calls: t.epi, stops: t.stops, meanTiming: mean, compoundAcc: t.cmpN ? t.cmpOk / t.cmpN : null, compoundN: t.cmpN, alwaysHard: t.cmpN ? t.cmpHard / t.cmpN : null },
+    tyreAll: { n: t.allN, acc: t.allN ? t.allOk / t.allN : null, alwaysHard: t.allN ? t.allHard / t.allN : null },
     lap: { precision: lp, recall: lr, f1: lp + lr ? (2 * lp * lr) / (lp + lr) : 0, tp: t.tp, fp: t.fp, fn: t.fn, tn: t.tn },
     byCategory: Object.fromEntries(Object.entries(t.byCat).map(([k, v]) => [k, { n: v.n, recall: v.hit / v.n }])),
     msPerCall: t.ms / Math.max(1, t.calls),
@@ -177,7 +206,10 @@ if (existsSync("public/data/model/gbm.json")) {
 }
 console.log(`test ${testYear}: ${test.length} races; deciders: ${ds.map((d) => d.id).join(", ")}`);
 const t0 = Date.now();
-const T = shadow(ds, test);
+const perRace = test.map((p) => shadow(ds, [p]));
+const T: Record<string, Tally> = Object.fromEntries(ds.map((d) => [d.id, merge(perRace.map((r) => r[d.id]))]));
+const boot = bootstrap(perRace, ds.map((d) => d.id).filter((i) => i !== "never"), [["hybrid", "tyre-life"], ["hybrid", "gbm-pure"], ["hybrid", "engine"], ["hybrid", "box-1"], ["box-1", "tyre-life"], ["box-1", "engine"], ["box-1", "gbm-pure"]]);
+console.log("bootstrap", JSON.stringify(boot));
 const shadowRes = Object.fromEntries(ds.map((d) => [d.id, { label: d.label, kind: d.kind, ...summarise(T[d.id]) }]));
 for (const [k, v] of Object.entries(shadowRes)) {
   console.log(k.padEnd(10), `event P=${v.event.precision.toFixed(3)} R=${v.event.recall.toFixed(3)} F1=${v.event.f1.toFixed(3)} timing=${v.event.meanTiming?.toFixed(2)} cmp=${v.event.compoundAcc?.toFixed(2)} | lap F1=${v.lap.f1.toFixed(3)} | ${v.msPerCall.toFixed(2)}ms`);
@@ -186,7 +218,7 @@ const cl = closedLoopAll(ds.filter((d) => d.id !== "never"), test);
 for (const [k, v] of Object.entries(cl)) console.log("closed", k.padEnd(10), JSON.stringify(v));
 const out = {
   generated: new Date().toISOString(), testYear, testRaces: test.map((p) => ({ id: p.id, name: p.name })), trainRaces: train.length,
-  tuned, shadow: shadowRes, closedLoop: cl,
+  tuned, shadow: shadowRes, bootstrap: boot, closedLoop: cl,
   examples: Object.fromEntries(ds.map((d) => [d.id, T[d.id].examples.slice(0, 120)])),
   runtimeSec: (Date.now() - t0) / 1000,
 };

@@ -240,10 +240,30 @@ def build(d: Path, names) -> dict | None:
     for v in st_by.values():
         v.sort(key=lambda x: x["stint_number"])
 
+    rebuilt = []
     pit_by = {}
     for p in pits:
         if p.get("lap_number"):
             pit_by.setdefault(p["driver_number"], []).append(p)
+
+    # OpenF1's pit endpoint is empty for early 2023 and patchy for a few later
+    # races. The lap records carry their own out-lap flag, so a driver who
+    # changed tyres but has no pit records gets them rebuilt from that. No lane
+    # time is invented: it stays unknown.
+    for dn, v in st_by.items():
+        if pit_by.get(dn) or len(v) < 2:
+            continue
+        starts = [x["lap_start"] for x in v[1:]]
+        outs = [lp for (dd, lp), o in pitout.items() if dd == dn and o and lp > 1 and any(abs(lp - b) <= 1 for b in starts)]
+        if outs:
+            pit_by[dn] = [{"driver_number": dn, "lap_number": lp} for lp in sorted(outs)]
+            rebuilt.append((dn, len(outs)))
+    if rebuilt:
+        print(f"  pit records rebuilt from out-laps: {sum(n for _, n in rebuilt)} stops, {len(rebuilt)} cars")
+    # A race can't start on tyres older than a qualifying session can make them.
+    for v in st_by.values():
+        if v and (v[0].get("tyre_age_at_start") or 0) > 15:
+            v[0]["tyre_age_at_start"] = 0
 
     # Clean stints: a stint boundary is only a real tyre change if a pit-lane
     # record backs it (within a lap). Unbacked boundaries are data artefacts
@@ -320,6 +340,8 @@ def build(d: Path, names) -> dict | None:
             code = "R"  # suspension shows up as a huge gap between crossings
         elif code in "SV" and lt_lead < 1.1 * med_lap:
             code = "G"  # message said SC/VSC but the leader was at racing pace
+        elif code == "R" and lt_lead < 1.6 * med_lap:
+            code = "G"  # a red flag that was never closed in the feed (Belgium 2025)
         status.append(code)
 
     # yellow flags by lap (informational)
@@ -561,6 +583,13 @@ def main():
         pack["round"] = by_year[pack["year"]].index(pack["id"]) + 1
         packs.append(pack)
     packs.sort(key=lambda p: p["date"])
+    # the location feed is missing for a few sessions: borrow the same circuit's outline from another year
+    for pack in packs:
+        if not pack["track"]:
+            twin = next((q for q in reversed(packs) if q["track"] and q["circuit"] == pack["circuit"]), None)
+            if twin:
+                pack["track"] = twin["track"]
+                print(f"{pack['id']} {pack['name']}: outline borrowed from {twin['year']}")
     index = []
     for i, pack in enumerate(packs):
         pack["prior"] = make_prior(pack, packs[:i])

@@ -20,7 +20,8 @@ export interface SimResult {
   cum: number[];
 }
 
-function stopLoss(pack: RacePack, lap: number): number {
+/** What a stop at the end of `lap` costs, in seconds: less under a safety car, nothing under a red flag. */
+export function stopLoss(pack: RacePack, lap: number): number {
   const s = pack.status[lap - 1];
   if (s === "R" || pack.status[lap] === "R") return 0; // tyres are changed for free under a red flag
   return s === "S" ? pack.pitLossSC : s === "V" ? (pack.pitLoss + pack.pitLossSC) / 2 : s === "R" ? 0 : pack.pitLoss;

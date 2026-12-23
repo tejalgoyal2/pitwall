@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Compound, RaceIndexEntry, RacePack } from "../shared/types";
-import type { GbmModel } from "../shared/gbm";
-import { predict, project } from "../shared/gbm";
+import { box1, type Box1Model } from "../shared/box1";
 import { features, FEATURES } from "../shared/features";
-import { hybridDecider } from "../shared/deciders";
+import { allowedCompounds, box1Decider } from "../shared/deciders";
+import { virtualAt, type Strategy } from "../shared/sim";
 import { liveTyreModel } from "../shared/tyre";
 import { snapshot, lastLapOf, type VirtualCar } from "../shared/state";
 import type { EngineDecision } from "../shared/strategy";
@@ -28,7 +28,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | 
 }
 export const loadIndex = () => getJSON<RaceIndexEntry[]>("/data/index.json");
 export const loadPack = (id: number) => getJSON<RacePack>(`/data/races/${id}.json`);
-export const loadModel = () => getJSON<GbmModel>("/data/model/gbm.json").catch(() => null);
+export const loadModel = () => getJSON<Box1Model>("/data/model/box1.json");
 export const loadEval = () => getJSON<any>("/data/eval.json").catch(() => null);
 
 // ---------------------------------------------------------------- router
@@ -37,7 +37,8 @@ export function navigate(to: string) {
   if (to === location.pathname + location.search) return;
   history.pushState(null, "", to);
   listeners.forEach((l) => l());
-  window.scrollTo({ top: 0 });
+  const id = to.split("#")[1];
+  requestAnimationFrame(() => (id ? document.getElementById(id)?.scrollIntoView() : window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior })));
 }
 window.addEventListener("popstate", () => listeners.forEach((l) => l()));
 export function useLocation() {
@@ -49,18 +50,23 @@ export function Link(props: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to
 }
 
 // ---------------------------------------------------------------- formatting
-export const fmtGap = (s: number | null | undefined) => (s == null ? "" : s === 0 ? "LEADER" : `+${s.toFixed(1)}`);
+export const fmtGap = (s: number | null | undefined) => (s == null ? "" : `${s < 0 ? "−" : "+"}${Math.abs(s).toFixed(1)}`);
 export const fmtLap = (s: number | null | undefined) => {
   if (s == null) return "—";
   const m = Math.floor(s / 60);
   return `${m}:${(s - m * 60).toFixed(3).padStart(6, "0")}`;
 };
-export const fmtDelta = (s: number) => (Math.abs(s) < 0.05 ? "±0.0s" : `${s < 0 ? "−" : "+"}${Math.abs(s).toFixed(1)}s`);
+export const fmtDelta = (s: number) => (Math.abs(s) < 0.05 ? "0.0 s" : `${s < 0 ? "−" : "+"}${Math.abs(s).toFixed(1)} s`);
 export const fmtClock = (s: number) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60);
   return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(x).padStart(2, "0")}`;
 };
-export const flagEmoji = (cc: string) => cc;
+const PLACE: Record<string, string> = { Australian: "Australia", Austrian: "Austria", Belgian: "Belgium", British: "Britain", Canadian: "Canada", Chinese: "China", Dutch: "Netherlands", "Emilia Romagna": "Imola", Hungarian: "Hungary", Italian: "Italy", Japanese: "Japan", "Saudi Arabian": "Saudi Arabia", Spanish: "Spain", "United States": "United States" };
+/** "Italian Grand Prix" → "Italy": where it is, which is what people call a race. */
+export const shortName = (n: string) => { const s = n.replace(" Grand Prix", ""); return PLACE[s] ?? s; };
+export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+export const secs = (n: number) => `${Math.abs(n).toFixed(1)} seconds`;
+export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 // ---------------------------------------------------------------- clock
 /**
@@ -75,31 +81,36 @@ export function raceTimeAt(pack: RacePack, p: number): number {
   return lead[k] + (lead[k + 1] - lead[k]) * f;
 }
 
-export function useClock(opts: { laps: number; msPerLap: number; startAt?: number | null; autoplay?: boolean; startP?: number }) {
+export interface Clock { p: number; now: () => number; playing: boolean; setPlaying: (v: boolean) => void; seek: (v: number) => void }
+/**
+ * `now()` is exact every frame and is what the 3D map reads. `p` is React state
+ * and only moves about ten times a second, so the page never re-renders at 60 Hz.
+ * `onLap` runs once per completed lap; returning true stops the clock on the line.
+ */
+export function useClock(opts: { laps: number; msPerLap: number; startAt?: number | null; autoplay?: boolean; startP?: number; onLap?: (lap: number) => boolean | void }): Clock {
   const [p, setP] = useState(opts.startP ?? 0);
   const [playing, setPlaying] = useState(!!opts.autoplay);
-  const pref = useRef(p);
-  const rate = useRef(opts.msPerLap);
-  rate.current = opts.msPerLap;
+  const pref = useRef(p), o = useRef(opts); o.current = opts;
   useEffect(() => {
-    let raf = 0, last = performance.now();
-    const tick = (now: number) => {
-      const dt = now - last; last = now;
-      if (opts.startAt != null) {
-        pref.current = Math.max(0, Math.min(opts.laps, (Date.now() - opts.startAt) / rate.current));
-        setP(pref.current);
-      } else if (playing) {
-        pref.current = Math.min(opts.laps, pref.current + dt / rate.current);
-        setP(pref.current);
-        if (pref.current >= opts.laps) setPlaying(false);
-      }
+    let raf = 0, last = performance.now(), shown = 0;
+    const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
+      const dt = Math.min(t - last, 250), { laps, msPerLap, startAt, onLap } = o.current; last = t;
+      const from = pref.current;
+      let to = startAt != null ? Math.max(0, Math.min(laps, (Date.now() - startAt) / msPerLap)) : playing ? Math.min(laps, from + dt / msPerLap) : from;
+      if (to === from) return;
+      let held = false;
+      for (let l = Math.floor(from) + 1; l <= Math.floor(to); l++) if (onLap?.(l) && startAt == null) { to = l; held = true; break; }
+      pref.current = to;
+      if (held || to >= laps) { setPlaying(false); setP(to); return; }
+      if (t - shown > 95 || Math.floor(from) !== Math.floor(to)) { shown = t; setP(to); }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, opts.laps, opts.startAt]);
-  const seek = useCallback((v: number) => { pref.current = Math.max(0, Math.min(opts.laps, v)); setP(pref.current); }, [opts.laps]);
-  return { p, playing, setPlaying, seek };
+  }, [playing]);
+  const seek = useCallback((v: number) => { pref.current = Math.max(0, Math.min(o.current.laps, v)); setP(pref.current); }, []);
+  const now = useCallback(() => pref.current, []);
+  return { p, now, playing, setPlaying, seek };
 }
 
 // ---------------------------------------------------------------- live tower
@@ -115,7 +126,8 @@ export function towerAt(pack: RacePack, t: number, ghosts: { key: string; ghost:
   const add = (ci: number, virt: VirtualCar | null, key: string, ghost?: "you" | "ai" | "friend", label?: string, gcolor?: string, gtext?: string) => {
     const car = pack.cars[ci];
     let done = 0;
-    while (done < car.x.length && car.x[done] != null && (car.x[done] as number) <= t) done++;
+    const lag = virt?.delta ?? 0; // an imagined car crosses the line on its own time, not the real car's
+    while (done < car.x.length && car.x[done] != null && (car.x[done] as number) + lag <= t) done++;
     const last = lastLapOf(pack, ci);
     const out = done >= last && last < pack.laps && (car.result.dnf || (car.result.laps ?? 0) < pack.laps - 3) && t > (car.x[last - 1] ?? 0) + 30;
     if (done === 0) {
@@ -124,7 +136,7 @@ export function towerAt(pack: RacePack, t: number, ghosts: { key: string; ghost:
     }
     const s = snapshot(pack, done, virt).find((c) => c.ci === ci)!;
     const inPit = virt ? virt.stops.some((st) => st.lap === done) : car.pit[done - 1] === 1 || car.pit[done - 1] === 2;
-    rows.push({ key, ci, code: car.code, team: car.team, color: car.color, pos: 0, gap: 0, interval: 0, cmp: s.cmp, age: s.age, stops: s.stops, lapsDone: done, inPit: inPit && t - (car.x[done - 1] as number) < 25, out, ghost, label, gcolor, gtext, lastLap: s.lastLap, x: s.x });
+    rows.push({ key, ci, code: car.code, team: car.team, color: car.color, pos: 0, gap: 0, interval: 0, cmp: s.cmp, age: s.age, stops: s.stops, lapsDone: done, inPit: inPit && t - (car.x[done - 1] as number) - lag < 25, out, ghost, label, gcolor, gtext, lastLap: s.lastLap, x: s.x });
   };
   pack.cars.forEach((_, ci) => add(ci, null, `c${ci}`));
   for (const g of ghosts) add(g.virt.ci, g.virt, g.key, g.ghost, g.label, g.color, g.text);
@@ -145,46 +157,32 @@ export function towerAt(pack: RacePack, t: number, ghosts: { key: string; ghost:
   return all;
 }
 
-// ---------------------------------------------------------------- AI (client side)
-export interface AiCall { lap: number; p: number; box: boolean; engine: EngineDecision; ms: number }
+// ---------------------------------------------------------------- BOX-1, running in the browser
+export interface AiCall { lap: number; p: number; box: boolean; compound: Compound; probs: Record<Compound, number>; engine: EngineDecision }
 
-/** The AI strategist (hybrid: learned timing + engine + legality guard) for one car after `lap`. */
-const hybridCache = new WeakMap<GbmModel, ReturnType<typeof hybridDecider>>();
-export function aiCall(pack: RacePack, model: GbmModel | null, lap: number, ci: number, virt?: VirtualCar | null): AiCall | null {
+const deciders = new WeakMap<Box1Model, ReturnType<typeof box1Decider>>();
+/** BOX-1's call for one car once `lap` is complete: pit at the end of the next lap or not, and on which tyre. */
+export function aiCall(pack: RacePack, model: Box1Model, lap: number, ci: number, virt?: VirtualCar | null): AiCall | null {
   if (lap < 1 || lap >= pack.laps - 1) return null;
-  const t0 = performance.now();
-  const m = liveTyreModel(pack, lap);
-  if (!model) {
-    const f = features(pack, lap, ci, m, virt);
-    if (!f) return null;
-    return { lap, p: f.engine.call === "BOX" ? f.engine.confidence : 1 - f.engine.confidence, box: f.engine.call === "BOX", engine: f.engine, ms: performance.now() - t0 };
-  }
-  let d = hybridCache.get(model);
-  if (!d) { d = hybridDecider(model); hybridCache.set(model, d); }
-  const c = d.call(pack, lap, ci, m, virt);
-  if (!c.engine) return null;
-  return { lap, p: c.p, box: c.box, engine: { ...c.engine, compound: c.compound }, ms: performance.now() - t0 };
+  const m = liveTyreModel(pack, lap), f = features(pack, lap, ci, m, virt); if (!f) return null;
+  let d = deciders.get(model); if (!d) { d = box1Decider(model); deciders.set(model, d); }
+  const c = d.call(pack, lap, ci, m, virt), a = box1(model, FEATURES, f.x, allowedCompounds(pack, lap, f.me.used));
+  return { lap, p: c.p, box: c.box, compound: c.compound, probs: a.compound, engine: f.engine };
 }
-
-/** Pit probability for every running car at a lap (for the tower heat column). */
-export function useFieldProbabilities(pack: RacePack | null, model: GbmModel | null, lap: number) {
+/** BOX-1's whole race for a car, decided lap by lap with nothing from the future. */
+export function aiRace(pack: RacePack, model: Box1Model, ci: number, from: Strategy["stops"] = [], startLap = 1, upTo = pack.laps - 2): Strategy["stops"] {
+  const s: Strategy = { stops: [...from] };
+  for (let L = startLap; L <= upTo; L++) { const c = aiCall(pack, model, L, ci, virtualAt(pack, ci, s, L)); if (c?.box && L + 1 - (s.stops[s.stops.length - 1]?.lap ?? 0) >= 4) s.stops.push({ lap: L + 1, cmp: c.compound }); }
+  return s.stops;
+}
+/** Pit probability for every running car at a lap (the bars in the tower). */
+export function useFieldProbabilities(pack: RacePack | null, model: Box1Model | null, lap: number) {
   return useMemo(() => {
-    const out = new Map<number, number>();
-    if (!pack || !model || lap < 1 || lap >= pack.laps - 1) return out;
-    const m = liveTyreModel(pack, lap);
-    const snap = snapshot(pack, lap);
-    pack.cars.forEach((_, ci) => {
-      const f = features(pack, lap, ci, m, null, snap);
-      if (f) out.set(ci, predict(model, project(model, FEATURES, f.x)));
-    });
+    const out = new Map<number, number>(); if (!pack || !model || lap < 1 || lap >= pack.laps - 1) return out;
+    const m = liveTyreModel(pack, lap), snap = snapshot(pack, lap);
+    pack.cars.forEach((_, ci) => { const f = features(pack, lap, ci, m, null, snap); if (f) out.set(ci, box1(model, FEATURES, f.x, allowedCompounds(pack, lap, f.me.used)).pBox); });
     return out;
   }, [pack, model, lap]);
-}
-
-export async function askEngineer(body: { race_id: number; lap: number; driver: string; stops?: { lap: number; compound: Compound }[] }) {
-  const r = await fetch("/api/engineer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`engineer ${r.status}`);
-  return r.json();
 }
 
 /** POST and read a server-sent event stream (fetch, so it can carry a body). */
@@ -213,12 +211,13 @@ export interface AgentStep { kind: "tool" | "model"; name: string; ms: number; s
 export function useKey(handler: (e: KeyboardEvent) => void) {
   const h = useRef(handler); h.current = handler;
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.tagName === "INPUT") return; h.current(e); };
+    const f = (e: KeyboardEvent) => { if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName) || e.metaKey || e.ctrlKey || e.altKey) return; h.current(e); };
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   }, []);
 }
 
+export const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function useMedia(q: string) {
   const [m, set] = useState(() => matchMedia(q).matches);
   useEffect(() => { const mm = matchMedia(q); const f = () => set(mm.matches); mm.addEventListener("change", f); return () => mm.removeEventListener("change", f); }, [q]);
