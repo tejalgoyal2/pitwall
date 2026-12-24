@@ -49,14 +49,14 @@ export function DecisionWall() {
     const draw = (upTo: number) => {
       const r = c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio), W = r.width, H = r.height; if (c.width !== Math.round(W * d) || c.height !== Math.round(H * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
       g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); if (W <= G) return; const cw = (W - G) / (pack.laps - 1), ch = H / order.length, gx = Math.min(1.5, cw * .16), gy = Math.min(2, ch * .14);
-      g.textBaseline = "middle"; g.font = `620 ${Math.min(13, ch * .74)}px Geologica, sans-serif`;
+      g.textBaseline = "middle"; g.font = `620 ${Math.min(13, ch * .74)}px 'Special Gothic', sans-serif`;
       order.forEach(({ c: car, ci }, row) => {
         g.fillStyle = at?.ci === ci ? "#fff" : "rgba(255,255,255,.72)"; g.fillText(car.code, 0, row * ch + ch / 2 + 1);
         for (let l = 2; l < pack.laps; l++) {
           const x = G + (l - 2) * cw, y = row * ch, cell = wall?.by.get(key(ci, l)); if (car.x[l - 1] == null) continue;
           const p = cell?.a && l <= upTo ? cell.a.pBox : null, hit = p != null && cell!.a!.box;
           g.fillStyle = p == null ? "rgba(255,255,255,.07)" : hit ? "#ffd400" : `rgba(255,255,255,${(.10 + Math.min(1, p / .12) * .42).toFixed(3)})`; g.fillRect(x, y + gy / 2, cw - gx, ch - gy);
-          if (car.pit[l - 1] === 1 && (l <= upTo || !wall)) { g.fillStyle = hit ? "#14122b" : "#fff"; g.beginPath(); g.arc(x + (cw - gx) / 2, y + ch / 2, Math.max(0, Math.min(cw, ch) * .27), 0, 7); g.fill(); }
+          if (car.pit[l - 1] === 1 && (l <= upTo || !wall)) { g.fillStyle = hit ? "#0d2129" : "#fff"; g.beginPath(); g.arc(x + (cw - gx) / 2, y + ch / 2, Math.max(0, Math.min(cw, ch) * .27), 0, 7); g.fill(); }
           if (at && at.ci === ci && at.lap === l) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.strokeRect(x - 1, y, cw - gx + 2, ch - gy + 1); }
         }
       });
@@ -79,13 +79,14 @@ export function DecisionWall() {
   const best = useMemo(() => { if (!pack || !order.length) return null; const w = order[0]; const l = w.c.pit.findIndex((v) => v === 1); return l > 0 ? { ci: w.ci, lap: l + 1 } : null; }, [pack, order]);
   const sel = at ?? best, cell = sel && wall?.by.get(key(sel.ci, sel.lap)), car = sel && pack?.cars[sel.ci], done = !!wall && count >= wall.cells.length;
   const slow = wall ? Math.round(2600 / Math.max(.1, wall.ms) / 10) * 10 : 0;
+  const N0 = wall?.cells.length ?? 0;
   return (
-    <div className="dw" ref={box}>
+    <section className="dw" ref={box}><div className="dw-in">
       <style>{CSS}</style>
+      <h2 className="h1 num" aria-live="off">{wall ? <><span>{count.toLocaleString()} pit calls</span> <span>{done ? <>in {wall.ms < 10 ? wall.ms.toFixed(1) : Math.round(wall.ms)} milliseconds</> : <>and counting</>}</span></> : <><span>Every car, every lap,</span> <span>one decision each</span></>}</h2>
       <div className="dw-top">
-        <div className="seg" role="group" aria-label="Race">{RACES.map(([id, n]) => <button key={id} className={id === race ? "on" : ""} aria-pressed={id === race} onClick={() => { shown.current = 0; setCount(0); setAt(null); setRace(id); }}>{n} 2026</button>)}</div>
-        <p className="num" aria-live="off">{wall ? <><b>{count.toLocaleString()} decisions</b>{done && <> in {wall.ms < 10 ? wall.ms.toFixed(1) : Math.round(wall.ms)} milliseconds</>}</> : pack ? "Reading the race…" : "Loading the race…"}</p>
-        <button className="btn ghost sm" disabled={!done} onClick={() => { shown.current = 0; setCount(0); setRun((r) => r + 1); }}>Run it again</button>
+        <p><b>BOX-1</b> is the AI on this pit wall. It's a small neural network, made from scratch and inspired by Jev.<Info title="Jev">Jev is a decision model by TypeSafe: instead of writing text, it picks from fixed answers and says how sure it is. BOX-1 borrows that idea, but the model, the code and the training data are our own.</Info> It doesn't chat. Each lap it answers two questions: pit or stay out, and on which tyre. {N0 > 0 && <>It just did that for every car in {RACES.find(([id]) => id === race)?.[1]} 2026, on your device.</>}</p>
+        <div className="dw-race" role="group" aria-label="Race">{RACES.map(([id, n]) => <button key={id} aria-pressed={id === race} onClick={() => { shown.current = 0; setCount(0); setAt(null); setRace(id); }}>{n}</button>)}<button disabled={!done} onClick={() => { shown.current = 0; setCount(0); setRun((r) => r + 1); }} aria-label="Run it again"><svg viewBox="0 0 20 20" aria-hidden><path d="M16 10a6 6 0 1 1-2-4.5M16.5 2.5v4h-4" /></svg></button></div>
       </div>
       <canvas ref={cv} className="dw-c" role="img" aria-label={pack ? `BOX-1's pit decision for every car on every lap of the ${pack.year} ${pack.name}` : "Loading"} style={{ aspectRatio: phoneAspect() }} onPointerMove={point} onPointerDown={point} />
       <div className="dw-low">
@@ -95,19 +96,20 @@ export function DecisionWall() {
           : <><b>{car.name}, lap {sel.lap}.</b> Working it out.</>}</p>}
       </div>
       {stats && done && <p className="dw-foot">Shown {slow.toLocaleString()} times slower than it happened. BOX-1 never trained on this season. In {shortName(pack!.name)} it called {stats.called} of the {stats.stops} real stops within two laps, without seeing any lap still to come.</p>}
-    </div>
+    </div></section>
   );
 }
 const pct = (p: number) => (p < .01 ? "under 1%" : `${Math.round(p * 100)}%`);
 const phoneAspect = () => (innerWidth < 760 ? "1 / 1.15" : "1280 / 440");
 
 const CSS = `
-.dw { --edge: rgb(255 255 255 / .5); margin-top: 54px; }
-.dw-top { display: flex; align-items: center; gap: 14px 26px; flex-wrap: wrap; margin-bottom: 20px; } .dw-top p { font-size: 18px; margin-right: auto; }
-.dw .seg { background: rgb(255 255 255 / .16); } .dw .seg button { color: #fff; } .dw .seg button.on { color: var(--text); }
+.dw { background: #0d2129; color: #fff; padding: clamp(60px, 8vw, 116px) 0 clamp(56px, 7vw, 100px); --edge: rgb(255 255 255 / .5); } .dw-in { padding: 0 40px; max-width: 1720px; margin: 0 auto; }
+.dw h2 span { display: inline-block; }
+.dw-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 60px; flex-wrap: wrap; margin: 22px 0 34px; } .dw-top p { font-size: clamp(16.5px, 1.3vw, 19px); line-height: 1.5; color: #cddadf; max-width: 43em; } .dw-top p b { color: #fff; }
+.dw-race { display: flex; gap: 4px 20px; } .dw-race button { border: 0; background: none; padding: 6px 0; font-size: 17px; font-weight: 600; color: #a3b8bf; border-bottom: 3px solid transparent; cursor: pointer; } .dw-race button:hover { color: #fff; } .dw-race button[aria-pressed=true] { color: #fff; border-color: #fff; } .dw-race svg { width: 21px; height: 21px; display: block; fill: none; stroke: currentColor; stroke-width: 2.2; } .dw-race button:disabled { opacity: .4; }
 .dw-c { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; }
 .dw-low { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 40px; margin-top: 18px; align-items: start; } .dw-say { order: -1; font-size: 18px; min-height: 3.1em; max-width: 46em; } .dw-say .tyre { --z: 22px; }
 .dw-key { display: flex; gap: 20px; flex-wrap: wrap; font-size: 15px; padding-top: 3px; } .dw-key span { display: inline-flex; align-items: center; gap: 8px; } .dw-key i { width: 15px; height: 15px; } .dw-key i.dot { width: 11px; height: 11px; border-radius: 50%; background: #fff; }
-.dw-foot { margin-top: 14px; font-size: 15px; color: #d5d1ff; max-width: 62em; }
-@media (max-width: 760px) { .dw { margin-top: 34px; } .dw-low { grid-template-columns: minmax(0, 1fr); } .dw-say { font-size: 16.5px; min-height: 6.4em; } }
+.dw-foot { margin-top: 14px; font-size: 15px; color: #a3b8bf; max-width: 62em; }
+@media (max-width: 760px) { .dw-in { padding: 0 20px; } .dw-low { grid-template-columns: minmax(0, 1fr); } .dw-say { font-size: 16.5px; min-height: 6.4em; } }
 `;

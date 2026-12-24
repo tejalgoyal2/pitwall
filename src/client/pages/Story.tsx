@@ -7,7 +7,7 @@ import { Network } from "../network";
 const TOC = [["pit", "Why it's hard"], ["data", "The data"], ["box1", "BOX-1"], ["test", "The test"], ["wrong", "What I got wrong"], ["engineer", "The engineer"], ["rooms", "Friend rooms"], ["cars", "The cars"], ["next", "Next"]] as const;
 
 export default function Story() {
-  useRoom("#4b3bff");
+  useRoom("#0d2129");
   const e = useAsync(loadEval, []).data, s = useAsync(() => getJSON<any>("/data/stats.json").catch(() => null), []).data, vegas = useAsync(() => loadPack(9189), []).data, [on, setOn] = useState("pit");
   useEffect(() => {
     const io = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && setOn(x.target.id)), { rootMargin: "-25% 0px -65% 0px" });
@@ -19,7 +19,7 @@ export default function Story() {
   return (
     <div className="story">
       <style>{CSS}</style>
-      <header className="room st-hero" data-room style={{ ["--room" as any]: "#4b3bff", ["--on" as any]: "#fff" }}>
+      <header className="room st-hero" data-room style={{ ["--room" as any]: "#0d2129", ["--on" as any]: "#fff" }}>
         <div className="wrap">
           <h1 className="h1">Inside a <span className="nowrap">split-second</span> decision</h1>
           <p className="lead">This is all of BOX-1, working out one real call. Thirty facts about the race go in on the left. Two answers come out on the right. Move through the race and watch it change its mind.</p>
@@ -79,7 +79,7 @@ export default function Story() {
 
           <Part id="cars" title="One car, eleven teams">
             <p>The car is modelled in Blender by a Python script, to the 2026 rules: narrower tyres, simpler wings, a proper halo. It's one 3D file. The paint, numbers and sponsors are drawn in your browser onto a canvas and wrapped around it, so every team in the <Link to="/garage">garage</Link> is the same car in different clothes. The circuits are built from the cars' own GPS traces.</p>
-            <p>Colours have jobs here. Yellow is always you. Violet is always BOX-1. They're opposites on the colour wheel, so you can tell at a glance who made a call. Every other strong colour belongs to a team.</p>
+            <p>Colours have jobs here. Yellow is always you. BOX-1 is always ink, or white where the ground is dark. Amber is a safety car. Everything else gets its colour from a team or a circuit.</p>
           </Part>
 
           <Part id="next" title="What I'd do next">

@@ -88,6 +88,11 @@ for o in list(COL.objects):
     elif mn == "rubber": set_uv(o, lambda c: (c[:, 0] / .74 + .5, c[:, 2] / .74 + .5))
     elif mn == "helmet": set_uv(o, lambda c: ((c[:, 0] + .06) / .36, np.abs(c[:, 1]) + (c[:, 2] - .55) * 2.2))
     else: set_uv(o, lambda c: (c[:, 0] * 4, c[:, 1] * 4 + c[:, 2] * 4))
+    if mn == "flapR":      # the rear wing is read from behind as well as from the front: mirror the lettering on its back
+        me = o.data; lay = me.uv_layers["UVMap"].data
+        for f in me.polygons:
+            if f.normal.z < 0 or f.normal.x < -.55:
+                for li in f.loop_indices: lay[li].uv.x = 1 - lay[li].uv.x
 
 if PREVIEW:
     os.makedirs(PREVIEW, exist_ok=True)
@@ -132,7 +137,7 @@ if GLB:
     meshes = [o for o in COL.objects if o.type == "MESH"]
     wheel_parts = {t: [o for o in meshes if o.parent and o.parent.name == f"wheel_{t}"] for t in ("FL", "FR", "RL", "RR")}
     inw = {o for v in wheel_parts.values() for o in v}
-    aeroF = [o for o in meshes if o.name in ("fw_flap1", "fw_flap2")]
+    aeroF = [o for o in meshes if o.name in ("fw_flap1", "fw_flap2", "fw_flap3")]
     aeroR = [o for o in meshes if o.name in ("rw_flap1", "rw_flap2", "rw_act")]
     rest = [o for o in meshes if o not in inw and o not in aeroF and o not in aeroR]
     # ---- the miniature: the same sculpt cut down to a few thousand triangles, for a full grid on the circuit model
@@ -147,7 +152,7 @@ if GLB:
         j.data.materials.clear(); j.data.materials.append(MATS[mat]); j.data.polygons.foreach_set("material_index", [0] * len(j.data.polygons))
         md = j.modifiers.new("d", "DECIMATE"); md.ratio = min(1, n / tris(j)); apply(j); j.data.materials.clear(); j.data.materials.append(MATS[mat])
         soft(j, 50); return j
-    minis = [mini(["body"], "paint", 1700, "m_body"), mini(["fw_main", "fw_flap1", "fw_flap2", "fw_end", "rw_main", "rw_flap1", "rw_flap2", "rw_end"], "flap", 1100, "m_wing"),
+    minis = [mini(["body"], "paint", 1700, "m_body"), mini(["fw_main", "fw_flap1", "fw_flap2", "fw_flap3", "fw_end", "rw_main", "rw_flap1", "rw_flap2", "rw_end"], "flap", 1100, "m_wing"),
              mini(["floor", "halo", "fw_foot", "board0", "board1", "board2", "rw_neck", "f_ut", "f_lt", "r_ut", "r_lt", "liner"], "carbon", 1100, "m_dark"), mini(["helmet"], "helmet", 160, "m_helmet")]
     ws = []
     for x, y, R, W in ((XF, YF, RF, WF), (XF, -YF, RF, WF), (XR, YR, RR, WR), (XR, -YR, RR, WR)):

@@ -7,11 +7,11 @@ import { leaderLapAt, statusAt } from "../../shared/state";
 import { type AgentStep, aiCall, type AiCall, Link, loadModel, loadPack, ordinal, plural, raceTimeAt, shortName, streamPost, towerAt, useAsync, useClock, useFieldProbabilities, useKey } from "../lib";
 import { Info, Loading, Missing, Tower, TrackThumb, Tyre, useRoom } from "../components";
 import { GAME_CSS } from "../play/Game";
+import { msFor, Speed, useSpeed } from "../play/speed";
 import { shortTeam } from "../teams";
 import { CircuitView } from "../three/CircuitView";
 import { inkOn, roomFor } from "../three/livery";
 
-const PACE = [["Slow", 3000], ["Normal", 1500], ["Fast", 600]] as const;
 
 export default function Watch({ id }: { id: number }) {
   const pack = useAsync(() => loadPack(id), [id]), model = useAsync(loadModel, []);
@@ -25,8 +25,8 @@ interface Question { id: number; q: string; lap: number; pending: boolean; steps
 
 function Replay({ pack, model }: { pack: RacePack; model: Box1Model }) {
   const qs = new URLSearchParams(location.search), [focus, setFocus] = useState(() => { const i = pack.cars.findIndex((c) => c.code === qs.get("driver")); return i >= 0 ? i : Math.max(0, pack.cars.findIndex((c) => c.result.pos === 1)); });
-  const [pace, setPace] = useState<number>(PACE[1][1]), [follow, setFollow] = useState(false), start = Math.max(0, Number(qs.get("lap") ?? 0) - 1.5);
-  const clock = useClock({ laps: pack.laps, msPerLap: pace, autoplay: true, startP: Math.min(start, pack.laps - 1) }), p = clock.p, t = raceTimeAt(pack, p), lap = Math.min(pack.laps, leaderLapAt(pack, t)), done = Math.floor(p), st = statusAt(pack, lap), over = p >= pack.laps;
+  const [speed, setSpeed] = useSpeed("pw-speed"), [follow, setFollow] = useState(false), start = Math.max(0, Number(qs.get("lap") ?? 0) - 1.5);
+  const clock = useClock({ laps: pack.laps, msPerLap: msFor(speed), autoplay: true, startP: Math.min(start, pack.laps - 1) }), p = clock.p, t = raceTimeAt(pack, p), lap = Math.min(pack.laps, leaderLapAt(pack, t)), done = Math.floor(p), st = statusAt(pack, lap), over = p >= pack.laps;
   const car = pack.cars[focus], colour = roomFor(car.team); useRoom(colour);
 
   // BOX-1 follows one car, deciding once per completed lap
@@ -52,7 +52,7 @@ function Replay({ pack, model }: { pack: RacePack; model: Box1Model }) {
       <header className="room gm-top" data-room style={{ ["--room" as any]: colour, ["--on" as any]: inkOn(colour) }}>
         <div className="gm-lap"><span>{shortName(pack.name)} {pack.year}</span><b className="num">Lap {lap}<small> of {pack.laps}</small></b></div>
         <div className="wt-car"><b>{car.name}</b><span>{!me || me.out ? "Out of the race" : done < 1 ? `Starts ${ordinal(car.grid || pack.cars.length)}` : <>{ordinal(me.pos)}, on {me.age ? `${COMPOUND_NAME[me.cmp]}s ${plural(me.age, "lap")} old` : `new ${COMPOUND_NAME[me.cmp]}s`}</>}</span></div>
-        <div className="gm-ctl"><button className="btn ghost sm" onClick={play}>{over ? "Replay" : clock.playing ? "Pause" : "Play"}</button><div className="gm-pace" role="group" aria-label="Replay speed">{PACE.map(([l, ms]) => <button key={l} aria-pressed={pace === ms} onClick={() => setPace(ms)}>{l}</button>)}</div></div>
+        <div className="gm-ctl"><button className="btn ghost sm" onClick={play}>{over ? "Replay" : clock.playing ? "Pause" : "Play"}</button><Speed value={speed} onChange={setSpeed} label="Replay speed" /></div>
       </header>
       <div className="gm-map">
         <CircuitView pack={pack} time={() => raceTimeAt(pack, clock.now())} cars={map} status={st} follow={follow ? `c${focus}` : null} pitch={46} fallback={<div className="gm-flat"><TrackThumb track={pack.track} size="100%" width={14} /></div>} />
@@ -85,7 +85,7 @@ function Strip({ pack, calls, stops, p, threshold, name, onSeek }: { pack: RaceP
         {Array.from({ length: N }, (_, i) => { const c = i > 0 ? calls[i - 1] : null, seen = i < done; return <span key={i} className={`${seen && pack.status[i] !== "G" ? "sc" : ""}`}><i className={c?.box ? "y" : ""} style={{ height: c ? `${Math.max(5, Math.min(1, c.p / .4) * 100)}%` : "5%", opacity: c ? 1 : .35 }} />{seen && stops.includes(i + 1) && <em />}</span>; })}
         <b style={{ left: `${(p / N) * 100}%` }} /><s style={{ bottom: `calc(20px + (100% - 20px) * ${threshold / .4})` }} />
       </div>
-      <div className="wt-key"><span><i style={{ background: "#8d82ff" }} />Chance of a stop</span><span><i style={{ background: "#ffd400" }} />BOX-1 says pit</span><span><i className="dot" />Real stop</span><span className="end">Drag to move through the race</span></div>
+      <div className="wt-key"><span><i style={{ background: "#ffffff" }} />Chance of a stop</span><span><i style={{ background: "#ffd400" }} />BOX-1 says pit</span><span><i className="dot" />Real stop</span><span className="end">Drag to move through the race</span></div>
     </section>
   );
 }
@@ -111,9 +111,9 @@ const CSS = `
 .game.multi.watch { grid-template-columns: 318px minmax(0, 1fr) 340px; }
 .wt-car { display: grid; line-height: 1.25; } .wt-car b { font-size: 22px; letter-spacing: -.03em; font-weight: 700; } .wt-tip { padding: 10px 14px 4px; font-size: 14.5px; color: var(--muted); }
 .gm-deck.wt-strip { background: var(--text); color: #fff; border: 0; display: grid; gap: 10px; padding: 18px 24px 16px; min-height: 0; }
-.wt-bars { position: relative; display: flex; gap: 2px; height: 92px; cursor: ew-resize; touch-action: none; border-radius: 4px; } .wt-bars > span { flex: 1; position: relative; padding-bottom: 20px; display: flex; align-items: flex-end; min-width: 0; } .wt-bars > span.sc { background: rgb(255 212 0 / .13); } .wt-bars i { width: 100%; background: #8d82ff; border-radius: 2px 2px 0 0; } .wt-bars i.y { background: var(--pit); } .wt-bars em { position: absolute; left: 50%; bottom: 4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; }
+.wt-bars { position: relative; display: flex; gap: 2px; height: 92px; cursor: ew-resize; touch-action: none; border-radius: 4px; } .wt-bars > span { flex: 1; position: relative; padding-bottom: 20px; display: flex; align-items: flex-end; min-width: 0; } .wt-bars > span.sc { background: rgb(255 157 26 / .2); } .wt-bars i { width: 100%; background: #ffffff; border-radius: 2px 2px 0 0; } .wt-bars i.y { background: var(--pit); } .wt-bars em { position: absolute; left: 50%; bottom: 4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; }
 .wt-bars > b { position: absolute; top: -5px; bottom: -2px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #fff; } .wt-bars > s { position: absolute; left: 0; right: 0; height: 1px; background: rgb(255 255 255 / .3); pointer-events: none; }
-.wt-key { display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 14px; color: #c9c7de; } .wt-key span { display: inline-flex; gap: 7px; align-items: center; } .wt-key i { width: 11px; height: 11px; border-radius: 3px; } .wt-key .dot { border-radius: 50%; background: #fff; } .wt-key .end { margin-left: auto; }
+.wt-key { display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 14px; color: #c2d1d6; } .wt-key span { display: inline-flex; gap: 7px; align-items: center; } .wt-key i { width: 11px; height: 11px; border-radius: 3px; } .wt-key .dot { border-radius: 50%; background: #fff; } .wt-key .end { margin-left: auto; }
 .wt-side { grid-area: room; background: var(--s1); overflow-y: auto; scrollbar-width: thin; min-height: 0; } .wt-side > section { padding: 20px 22px; } .wt-side > section + section { border-top: 1px solid var(--line); }
 .wt-ai { background: var(--ai); color: #fff; } .wt-ai h2 { font-size: 27px; font-weight: 740; letter-spacing: -.045em; line-height: 1.05; } .wt-ai p { margin-top: 10px; font-size: 15.5px; line-height: 1.5; min-height: 3em; } .wt-ai .btn { margin-top: 14px; } .wt-bar { position: relative; height: 12px; border-radius: 6px; background: rgb(255 255 255 / .2); margin-top: 16px; } .wt-bar i { display: block; height: 100%; min-width: 4px; border-radius: 6px; background: #fff; transition: width var(--move); } .wt-bar i.y { background: var(--pit); } .wt-bar u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #fff; }
 .wt-ask .h3 { display: flex; align-items: center; gap: 7px; } .wt-ask form { display: flex; gap: 6px; margin-top: 12px; } .wt-ask input { flex: 1; width: 0; min-height: 44px; font-size: 16px; padding: 0 16px; } .wt-ask .btn { min-height: 44px; padding: 0 18px; font-size: 15px; } .wt-sug { display: grid; gap: 8px; justify-items: start; margin-top: 14px; font-size: 15px; } .wt-sug .link { text-align: left; font-weight: 480; }

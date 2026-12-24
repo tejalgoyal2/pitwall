@@ -65,8 +65,26 @@ function floorArt(spec: CarSpec, room: string) {
   g.strokeStyle = `rgba(${ink},.5)`; g.lineWidth = 15;
   const x0 = 214, x1 = 1834, y0 = 178, y1 = 846, k = 150;
   for (const [a, b, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { g.beginPath(); g.moveTo(a + sx * k, b); g.lineTo(a, b); g.lineTo(a, b + sy * k); g.stroke(); }
-  g.save(); g.translate(1950, 512); g.rotate(-Math.PI / 2); g.font = "900 250px Geologica, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = `rgba(${ink},.30)`; g.scale(1.25, .72); g.fillText(String(spec.n), 0, 0); g.restore();
+  g.save(); g.translate(1950, 512); g.rotate(-Math.PI / 2); g.font = "400 230px 'Special Gothic Expanded One', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = `rgba(${ink},.30)`; g.scale(1.1, .72); g.fillText(String(spec.n), 0, 0); g.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+/** Up on the jacks, four wheels off and away, four new ones on, down. Shared by the garage, the game and the front page. */
+export async function pitStop(car: Car, c: Compound, play: (ms: number, f: (t: number) => void) => Promise<void>, ms = 2350) {
+  const home = () => car.wheels.forEach((w) => w.root.position.copy(w.home)); home();
+  const fresh = car.wheels.map((w) => { const r = w.root.clone(true); r.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh && m.material === w.rubber) { m.material = w.rubber.clone(); (m.material as THREE.MeshStandardMaterial).map = tyreTexture(c); (m.material as any).onBeforeCompile = w.rubber.onBeforeCompile; (m.material as any).customProgramCacheKey = w.rubber.customProgramCacheKey; } }); car.group.add(r); r.visible = false; return r; });
+  await play(ms, (t) => {
+    const up = ease.out(seg(t, .02, .12)) - ease.in(seg(t, .84, .94)); car.body.position.y = up * .085;
+    car.wheels.forEach((w, i) => {
+      const L = i * .012, off = ease.out(seg(t, .12 + L, .30 + L)), away = ease.in(seg(t, .30 + L, .60 + L)), inn = ease.out(seg(t, .30 + L, .60 + L)), on = ease.inOut(seg(t, .60 + L, .78 + L));
+      // old set: pulled off, then rolled away behind
+      w.root.position.set(w.home.x - away * 7.5, w.home.y + up * .085 * (1 - off), w.home.z + w.side * off * .62); w.root.rotation.z = away * 7.5 / .355;
+      w.root.visible = away < .999;
+      // new set: rolled in from ahead, pushed on
+      const f = fresh[i]; f.visible = inn > 0; f.position.set(w.home.x + (1 - inn) * 7.5, w.home.y + up * .085 * on, w.home.z + w.side * (1 - on) * .62); f.rotation.z = (1 - inn) * -7.5 / .355;
+    });
+  });
+  car.setTyre(c); home(); car.wheels.forEach((w) => { w.root.visible = true; w.root.rotation.z = 0; }); fresh.forEach((r) => r.removeFromParent()); car.body.position.y = 0;
 }
 
 export async function createRoom(o: RoomOptions): Promise<Room> {
@@ -87,9 +105,19 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
   const catcher = new THREE.Mesh(new THREE.PlaneGeometry(14, 9), new THREE.ShadowMaterial({ opacity: .16 })); catcher.rotation.x = -Math.PI / 2; catcher.position.y = .002; catcher.receiveShadow = true; rig.add(catcher);
   const art = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 4.3), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); art.rotation.x = -Math.PI / 2; art.position.y = .001; art.visible = o.box !== false; scene.add(art);
 
+  // the floor: a round stage a shade away from the wall, so the car stands on something. It runs on towards
+  // the camera and turns with it, so its near edge never comes into view.
+  const disc = new THREE.Shape(); disc.moveTo(9.5, -70); disc.lineTo(9.5, 0); disc.absarc(0, 0, 9.5, 0, Math.PI, false); disc.lineTo(-9.5, -70); disc.closePath();
+  const stage = new THREE.Mesh(new THREE.ShapeGeometry(disc, 96), new THREE.ShaderMaterial({
+    depthWrite: false, uniforms: { c: { value: new THREE.Color() } }, vertexShader: "varying vec2 q; void main(){ q=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+    fragmentShader: "uniform vec3 c; varying vec2 q; void main(){ gl_FragColor=vec4(c*mix(1.,.74,smoothstep(1.5,11.,length(q))),1.);\n#include <colorspace_fragment>\n}" }));
+  stage.rotation.order = "YXZ"; stage.rotation.x = -Math.PI / 2; stage.position.y = -.004; stage.renderOrder = -5; scene.add(stage);
+  const floorC = stage.material.uniforms.c.value as THREE.Color;
+  const floorTo = new THREE.Color(), floorFor = (room: string) => { const c = new THREE.Color(room); return inkOn(room) === "#ffffff" ? c.multiplyScalar(.56) : c.lerp(new THREE.Color("#d8d6cf"), .9); };
+
   let env: THREE.WebGLRenderTarget | null = null;
   const light = (spec: CarSpec) => {
-    const room = roomFor(spec.team), e = studio(renderer, room); scene.environment = e.texture; env?.dispose(); env = e; scene.environmentIntensity = .88;
+    const room = roomFor(spec.team), e = studio(renderer, room); floorTo.copy(floorFor(room)); if (!env || o.reduced) floorC.copy(floorTo); scene.environment = e.texture; env?.dispose(); env = e; scene.environmentIntensity = .88;
     const m = art.material as THREE.MeshBasicMaterial; m.map?.dispose(); m.map = floorArt(spec, room); m.needsUpdate = true;
   };
   light(o.car);
@@ -102,7 +130,7 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
   const place = () => {
     const aspect = W / H, fit = aspect < 1.25 ? 1.25 / aspect : 1;               // keep the whole car in on tall screens
     const y = rad(now.yaw + drag.yaw + tilt.x * 2.4), p = rad(Math.max(1.5, Math.min(86, now.pitch + drag.pitch + tilt.y * 1.1))), d = (now.dist * (fit ** .82)) / zoom;
-    cam.fov = now.fov ?? 25; cam.aspect = aspect;
+    cam.fov = now.fov ?? 25; cam.aspect = aspect; stage.rotation.y = Math.PI / 2 - y;
     cam.position.set(now.at[0] + d * Math.cos(y) * Math.cos(p), now.at[1] + d * Math.sin(p), now.at[2] + d * Math.sin(y) * Math.cos(p));
     cam.lookAt(...now.at); cam.setViewOffset(W, H, -off[0] * W, -off[1] * H, W, H); cam.updateProjectionMatrix();
   };
@@ -119,7 +147,8 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
       for (let i = 0; i < 3; i++) now.at[i] = lerp(from.at[i], to.at[i], e); dirty = 3;
     }
     if (!drag.on && (Math.abs(drag.vy) > .002 || Math.abs(drag.vp) > .002)) { drag.yaw += drag.vy * dt; drag.pitch += drag.vp * dt; const k = Math.exp(-dt / 170); drag.vy *= k; drag.vp *= k; dirty = 2; }
-    const k = 1 - Math.exp(-dt / 160);
+    const k = 1 - Math.exp(-dt / 160), sc = floorC;
+    if (Math.abs(sc.r - floorTo.r) + Math.abs(sc.g - floorTo.g) + Math.abs(sc.b - floorTo.b) > .003) { sc.lerp(floorTo, k * .8); dirty = 2; }
     if (Math.abs(tilt.tx - tilt.x) + Math.abs(tilt.ty - tilt.y) > .002) { tilt.x += (tilt.tx - tilt.x) * k; tilt.y += (tilt.ty - tilt.y) * k; dirty = 2; }
     if (Math.abs(offTo[0] - off[0]) + Math.abs(offTo[1] - off[1]) + Math.abs(zoomTo - zoom) > .0006) { off = [off[0] + (offTo[0] - off[0]) * k * .6, off[1] + (offTo[1] - off[1]) * k * .6]; zoom += (zoomTo - zoom) * k * .6; dirty = 2; }
     if (dirty > 0) { dirty--; place(); renderer.render(scene, cam); }
@@ -148,7 +177,6 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
   };
   // driving moves the car (and its light rig), not the room
   const drive = (x: number) => { const d = x - rig.position.x; rig.position.x = x; car.roll(d); };
-  const wheelsHome = () => car.wheels.forEach((w) => w.root.position.copy(w.home));
   let exploded = 0;
 
   const room: Room = {
@@ -161,27 +189,12 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
     frame(a, z) { offTo = a; zoomTo = z; if (o.reduced) { off = a; zoom = z; dirty = 3; } },
     arrive: () => play(1250, (t) => { const e = 1 - (1 - t) ** 3.2; drive(lerp(-19, 0, e)); car.body.rotation.z = -.014 * Math.sin(Math.PI * seg(t, .35, 1)) * (1 - t * .3); if (t === 1) { car.body.rotation.z = 0; rig.position.x = 0; } }),
     leave: () => play(1050, (t) => { drive(lerp(0, 24, ease.in(t))); car.body.rotation.z = .016 * Math.sin(Math.PI * Math.min(1, t * 1.6)); }),
-    async stop(c) {
-      wheelsHome();
-      const fresh = car.wheels.map((w) => { const r = w.root.clone(true); r.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh && m.material === w.rubber) { m.material = w.rubber.clone(); (m.material as THREE.MeshStandardMaterial).map = tyreTexture(c); (m.material as any).onBeforeCompile = w.rubber.onBeforeCompile; (m.material as any).customProgramCacheKey = w.rubber.customProgramCacheKey; } }); car.group.add(r); r.visible = false; return r; });
-      await play(2350, (t) => {
-        const up = ease.out(seg(t, .02, .12)) - ease.in(seg(t, .84, .94)); car.body.position.y = up * .085;
-        car.wheels.forEach((w, i) => {
-          const L = i * .012, off = ease.out(seg(t, .12 + L, .30 + L)), away = ease.in(seg(t, .30 + L, .60 + L)), inn = ease.out(seg(t, .30 + L, .60 + L)), on = ease.inOut(seg(t, .60 + L, .78 + L));
-          // old set: pulled off, then rolled away behind
-          w.root.position.set(w.home.x - away * 7.5, w.home.y + up * .085 * (1 - off), w.home.z + w.side * off * .62); w.root.rotation.z = away * 7.5 / .355;
-          w.root.visible = away < .999;
-          // new set: rolled in from ahead, pushed on
-          const f = fresh[i]; f.visible = inn > 0; f.position.set(w.home.x + (1 - inn) * 7.5, w.home.y + up * .085 * on, w.home.z + w.side * (1 - on) * .62); f.rotation.z = (1 - inn) * -7.5 / .355;
-        });
-      });
-      car.setTyre(c); wheelsHome(); car.wheels.forEach((w) => { w.root.visible = true; w.root.rotation.z = 0; }); fresh.forEach((r) => r.removeFromParent()); car.body.position.y = 0; dirty = 4;
-    },
+    stop: (c) => pitStop(car, c, play).then(() => { dirty = 4; }),
     flaps(open) { const a = open ? 0 : 1, b = 1 - a; void play(420, (t) => car.flaps(lerp(a, b, ease.inOut(t)))); },
     explode(on) { const a = exploded, b = on ? 1 : 0; void play(760, (t) => { exploded = lerp(a, b, ease.inOut(t)); car.wheels.forEach((w) => w.root.position.set(w.home.x + (w.front ? .18 : -.18) * exploded, w.home.y, w.home.z + w.side * .62 * exploded)); car.body.position.y = .16 * exploded; }); },
     onTurn(f) { turnCb.push(f); },
     project(p) { const v = new THREE.Vector3(...p).project(cam); return { x: (v.x * .5 + .5) * W, y: (-v.y * .5 + .5) * H }; },
-    dispose() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); ev.abort(); car.dispose(); env?.dispose(); (art.material as THREE.MeshBasicMaterial).map?.dispose(); renderer.dispose(); },
+    dispose() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); ev.abort(); car.dispose(); env?.dispose(); stage.geometry.dispose(); stage.material.dispose(); (art.material as THREE.MeshBasicMaterial).map?.dispose(); renderer.dispose(); },
   };
   if (import.meta.env.DEV) (window as any).__room = { room, step: (ms: number, n = 1) => { for (let i = 0; i < n; i++) { dirty = 3; step(ms); } }, scene, car, renderer, info: () => renderer.info.render };
   place(); renderer.render(scene, cam);

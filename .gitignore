@@ -13,3 +13,9 @@ data/ml/*.log
 data/ml/llm_eval.done
 data/ingest.log
 .claude/
+
+# private notes, kept on this machine only
+PLAN.md
+CLAUDE.md
+docs/INTERVIEW.md
+docs/FREE_KEYS.md

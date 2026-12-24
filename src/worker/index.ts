@@ -168,7 +168,7 @@ export default {
         const ci = carIndex(pack, b.driver);
         const c = code();
         const stub = env.ROOMS.get(env.ROOMS.idFromName(c));
-        await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ code: c, race: b.race, driver: pack.cars[ci].code, msPerLap: Math.max(1500, Math.min(8000, b.msPerLap ?? 3500)), laps: pack.laps }) });
+        await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ code: c, race: b.race, driver: pack.cars[ci].code, msPerLap: Math.max(1500, Math.min(16000, b.msPerLap ?? 5333)), laps: pack.laps }) });
         return json({ code: c });
       }
       const m = p.match(/^\/(?:ws|api)\/room\/([A-Z0-9]{5})(\/state)?$/);

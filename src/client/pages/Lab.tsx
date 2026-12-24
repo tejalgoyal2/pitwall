@@ -8,7 +8,7 @@ const WHY: Record<string, string> = { planned: "Planned stops", "safety-car": "S
 const ROWS = [["never", "Never pit"], ["tyre-life", "Tyre-age rule"], ["engine", "Race simulator"], ["gbm-pure", "Decision trees"], ["gbm", "Trees with simulator inputs"], ["box-1", "BOX-1"], ["hybrid", "Trees and simulator"], ["hybrid-box1", "The same, with BOX-1's tyres"]] as const;
 
 export default function Lab() {
-  useRoom("#14122b"); const r = useAsync(loadEval, []), e = r.data;
+  useRoom("#0d2129"); const r = useAsync(loadEval, []), e = r.data;
   if (r.error || (!e && r.data !== null)) return <Missing title="The results didn't load">Try again in a moment.</Missing>;
   if (!e) return <Loading label="Loading the results" />;
   const sh = e.shadow, b = sh["box-1"], cl = e.closedLoop, bx = e.box1, d = e.bootstrap.diff, stops = b.event.stops, llm = e.llmVariants ?? [], race = (id: number) => shortName(e.testRaces.find((x: any) => x.id === id)?.name ?? "");
@@ -16,7 +16,7 @@ export default function Lab() {
   return (
     <div className="lab">
       <style>{CSS}</style>
-      <header className="room lab-hero" data-room style={{ ["--room" as any]: "#14122b", ["--on" as any]: "#fff" }}>
+      <header className="room lab-hero" data-room style={{ ["--room" as any]: "#0d2129", ["--on" as any]: "#fff" }}>
         <div className="wrap">
           <h1 className="h1">Does <span className="nowrap">BOX-1</span> make good calls?</h1>
           <p className="lead">We gave five strategists the whole {e.testYear} season: {e.testRaces.length} races, {stops} real pit stops, none of it seen in training. On every lap, for every car, each had to say pit or stay out before the team did. This is how well they matched the professionals, out of 100.<Info title="The score">Event F1, times 100. A call counts if a real stop follows within two laps. Precision is the share of calls that were right, recall is the share of real stops that were caught, and F1 balances the two.</Info></p>
@@ -63,7 +63,7 @@ export default function Lab() {
 }
 
 const CSS = `
-.lab-hero .wrap { padding-top: calc(var(--nav) + 50px); padding-bottom: 64px; } .lab-hero .lead { margin: 22px 0 46px; max-width: 44em; } .lab-read { margin-top: 32px; max-width: 50em; font-size: 18px; color: #dcdaf0; } .lab-read b { color: #fff; }
+.lab-hero .wrap { padding-top: calc(var(--nav) + 50px); padding-bottom: 64px; } .lab-hero .lead { margin: 22px 0 46px; max-width: 44em; } .lab-read { margin-top: 32px; max-width: 50em; font-size: 18px; color: #d8e4e8; } .lab-read b { color: #fff; }
 .lab-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 72px 80px; align-items: center; } .lab-two.top { align-items: start; } .lab-two .lead { margin-top: 18px; } .lab-w { background: var(--bg-2); }
 .lab-h { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px 80px; margin-bottom: 34px; } .lab-note { margin-top: 16px; color: var(--muted); font-size: 15.5px; max-width: 60em; } .lab table.t th.n { white-space: normal; min-width: 92px; } .lab table.t tr.hl td { background: var(--ai); color: #fff; }
 .lab-miss { list-style: none; margin: 26px 0 0; padding: 0; } .lab-miss a { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line-2); } .lab-miss a:hover b { text-decoration: underline; text-underline-offset: 4px; } .lab-miss span { color: var(--muted); text-align: right; } .lab-cav { margin-top: 18px; }

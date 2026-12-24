@@ -91,13 +91,15 @@ export function useClock(opts: { laps: number; msPerLap: number; startAt?: numbe
   const [p, setP] = useState(opts.startP ?? 0);
   const [playing, setPlaying] = useState(!!opts.autoplay);
   const pref = useRef(p), o = useRef(opts); o.current = opts;
+  const rate = useRef(opts.msPerLap);
   useEffect(() => {
     let raf = 0, last = performance.now(), shown = 0;
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(t - last, 250), { laps, msPerLap, startAt, onLap } = o.current; last = t;
+      rate.current = msPerLap * Math.exp(Math.log(rate.current / msPerLap) * Math.exp(-dt / 220)); // glide between speeds instead of jumping
       const from = pref.current;
-      let to = startAt != null ? Math.max(0, Math.min(laps, (Date.now() - startAt) / msPerLap)) : playing ? Math.min(laps, from + dt / msPerLap) : from;
+      let to = startAt != null ? Math.max(0, Math.min(laps, (Date.now() - startAt) / msPerLap)) : playing ? Math.min(laps, from + dt / rate.current) : from;
       if (to === from) return;
       let held = false;
       for (let l = Math.floor(from) + 1; l <= Math.floor(to); l++) if (onLap?.(l) && startAt == null) { to = l; held = true; break; }

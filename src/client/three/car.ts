@@ -24,7 +24,15 @@ export const loadMini = () => (miniP ??= gltf("/models/car-mini.glb").then((g) =
   g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { const geo = m.geometry.clone().applyMatrix4(m.matrixWorld); out[(m.material as THREE.Material).name] = out[(m.material as THREE.Material).name] ? mergeGeometries([out[(m.material as THREE.Material).name], geo])! : geo; } });
   return out;
 }).catch((e) => { miniP = null; throw e; }));
-export function fontReady() { return document.fonts ? Promise.all([document.fonts.load('900 40px "Geologica"'), document.fonts.load('800 40px "Geologica"')]).catch(() => null) : Promise.resolve(null); }
+/** Two pit-crew figures, each split by material. */
+export type CrewKit = Record<"crouch" | "stand", Record<string, THREE.BufferGeometry>>;
+let crewP: Promise<CrewKit> | null = null;
+export const loadCrew = () => (crewP ??= gltf("/models/crew.glb").then((g) => {
+  const out = { crouch: {}, stand: {} } as CrewKit; g.scene.updateMatrixWorld(true);
+  g.scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = (m.name + " " + (m.parent?.name ?? "")).includes("crouch") ? "crouch" : "stand"; const g2 = m.geometry.clone().applyMatrix4(m.matrixWorld), n = (m.material as THREE.Material).name; out[k][n] = out[k][n] ? mergeGeometries([out[k][n], g2])! : g2; });
+  return out;
+}).catch((e) => { crewP = null; throw e; }));
+export function fontReady() { return document.fonts ? Promise.all([document.fonts.load("400 40px 'Special Gothic Expanded One'"), document.fonts.load("700 40px 'Special Gothic'")]).catch(() => null) : Promise.resolve(null); }
 
 // glTF coordinates start at the top-left, like the canvas
 function tex(c: HTMLCanvasElement, flip = false) {

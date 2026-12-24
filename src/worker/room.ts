@@ -25,8 +25,8 @@ interface RoomState {
   createdAt?: number;
 }
 
-// Friends get these. "You" is always yellow and BOX-1 is always violet, so neither is here.
-const COLORS = ["#2fbf95", "#ff7a59", "#5bb8f0", "#f28bb8", "#9bd13c", "#d9a37a", "#4fd3d8", "#c9c7de"];
+// Friends get these. "You" is always yellow and BOX-1 is always ink, so neither is here.
+const COLORS = ["#2fbf95", "#ff7a59", "#5bb8f0", "#f28bb8", "#9bd13c", "#d9a37a", "#4fd3d8", "#c2d1d6"];
 export const RADIO = ["Box, box!", "Stay out", "Good call", "That's a mistake", "Undercut's on", "Push now", "Copy", "Tyres are gone"];
 
 export function roomCode() {

@@ -1,4 +1,4 @@
-// The case-study figures. All sit on ink, where yellow, violet and the real tyre colours read best.
+// The case-study figures. All sit on ink, where yellow, white and the real tyre colours read best.
 import { useMemo, useState } from "react";
 import type { Compound, RacePack } from "../shared/types";
 import { COMPOUND_COLOR, COMPOUND_NAME, DRY } from "../shared/types";
@@ -7,7 +7,7 @@ import { judgeModel, lapCost } from "../shared/tyre";
 import { ordinal, plural, useMedia } from "./lib";
 import { Tyre } from "./components";
 
-const GREY = "#aeacc9", AI = "#8d82ff", YOU = "#ffd400";
+const GREY = "#a3b8bf", AI = "#ffffff", YOU = "#ffd400";
 const sign = (v: number, d = 0) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}`;
 
 export function Fig({ title, sub, side, children, note, wide }: { title: string; sub?: React.ReactNode; side?: React.ReactNode; children: React.ReactNode; note?: React.ReactNode; wide?: boolean }) {
@@ -29,12 +29,12 @@ export function PitWindow({ pack, codes }: { pack: RacePack; codes: string[] }) 
     <Fig title="When should this car have stopped?" sub={<>Each lap is a whole race: start on {COMPOUND_NAME[d.start]}s, stop once on that lap for {COMPOUND_NAME[d.second]}s. Higher is faster.</>} side={<div className="seg dark" role="group" aria-label="Driver">{codes.map((c) => <button key={c} className={c === code ? "on" : ""} aria-pressed={c === code} onClick={() => setCode(c)}>{c}</button>)}</div>}
       note={<><b>{hover ? `Stop on lap ${at.lap}` : `Best is lap ${at.lap}`}:</b> {Math.abs(at.v).toFixed(1)} seconds {at.v >= 0 ? "faster" : "slower"} than the real race, finishing about {ordinal(at.pos)}. Traffic isn't modelled.</>}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Seconds gained for ${code} by stop lap. The best is lap ${d.best.lap}, ${d.best.v.toFixed(1)} seconds faster than the real race.`} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
-        {[...pack.status].map((s, i) => s !== "G" && <rect key={i} x={x(i + 1) - (W - L - R) / (pack.laps - 1) / 2} width={(W - L - R) / (pack.laps - 1) + .4} y={T} height={H - T - B} fill={YOU} opacity=".14" />)}
+        {[...pack.status].map((s, i) => s !== "G" && <rect key={i} x={x(i + 1) - (W - L - R) / (pack.laps - 1) / 2} width={(W - L - R) / (pack.laps - 1) + .4} y={T} height={H - T - B} fill="#ff9d1a" opacity=".18" />)}
         {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#fff" opacity={v === 0 ? .55 : .1} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{v === 0 ? "0" : sign(v)}</text></g>)}
         {[1, 10, 20, 30, 40, 50, 60, 70].filter((l) => l <= pack.laps).map((l) => <text key={l} x={x(l)} y={H - 9} textAnchor="middle">{l === 1 ? "Lap 1" : l}</text>)}
         {d.real.map((s) => <g key={s.lap}><line x1={x(s.lap)} x2={x(s.lap)} y1={T} y2={H - B} stroke={GREY} strokeDasharray="3 4" /><text x={x(s.lap)} y={T - 9} textAnchor="middle">Real stop</text></g>)}
         <path d={d.pts.map((q, i) => `${i ? "L" : "M"}${x(q.lap).toFixed(1)},${y(q.v).toFixed(1)}`).join("")} fill="none" stroke="#fff" strokeWidth="2.5" strokeLinejoin="round" />
-        <line x1={x(at.lap)} x2={x(at.lap)} y1={y(at.v)} y2={H - B} stroke={YOU} opacity=".6" /><circle cx={x(at.lap)} cy={y(at.v)} r="7" fill={YOU} stroke="#14122b" strokeWidth="2" />
+        <line x1={x(at.lap)} x2={x(at.lap)} y1={y(at.v)} y2={H - B} stroke={YOU} opacity=".6" /><circle cx={x(at.lap)} cy={y(at.v)} r="7" fill={YOU} stroke="#0d2129" strokeWidth="2" />
       </svg>
     </Fig>
   );
@@ -80,7 +80,7 @@ export function Reliability({ bins }: { bins: [number | null, number | null, num
       {[0, .1, .2, .3, .4, .5, .6].filter((v) => v <= max).map((v) => <g key={v}><line x1={L} x2={S - 10} y1={y(v)} y2={y(v)} stroke="#fff" opacity=".1" /><text x={L - 8} y={y(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text><text x={x(v)} y={S - B + 18} textAnchor="middle">{Math.round(v * 100)}%</text></g>)}
       <line x1={x(0)} y1={y(0)} x2={x(max)} y2={y(max)} stroke="#fff" opacity=".45" strokeDasharray="4 5" />
       <polyline points={pts.map((b) => `${x(b[0])},${y(b[1])}`).join(" ")} fill="none" stroke={AI} strokeWidth="2.5" />
-      {pts.map((b, i) => <circle key={i} cx={x(b[0])} cy={y(b[1])} r={4 + Math.log10(b[2])} fill={AI} stroke="#14122b" strokeWidth="2"><title>{`Said ${(b[0] * 100).toFixed(1)}%, happened ${(b[1] * 100).toFixed(1)}%, on ${b[2].toLocaleString()} laps`}</title></circle>)}
+      {pts.map((b, i) => <circle key={i} cx={x(b[0])} cy={y(b[1])} r={4 + Math.log10(b[2])} fill={AI} stroke="#0d2129" strokeWidth="2"><title>{`Said ${(b[0] * 100).toFixed(1)}%, happened ${(b[1] * 100).toFixed(1)}%, on ${b[2].toLocaleString()} laps`}</title></circle>)}
       <text x={S - 10} y={S - 5} textAnchor="end">What BOX-1 said</text>
     </svg>
   );
@@ -88,10 +88,10 @@ export function Reliability({ bins }: { bins: [number | null, number | null, num
 export { Tyre };
 
 const CSS = `
-.fig.ink { background: var(--text); color: #fff; padding: 26px 28px; } .fig.ink b, .fig.ink .h3 { color: #fff; } .fig.ink .fig-h p { color: #c9c7de; font-size: 15.5px; margin-top: 5px; max-width: 46em; line-height: 1.45; } .fig.ink svg { display: block; width: 100%; height: auto; touch-action: pan-y; } .fig.ink figcaption { color: #c9c7de; font-size: 15px; min-height: 3em; } .fig.ink figcaption b { color: #fff; }
-.fig.ink text, .ink text { fill: #c9c7de; font-size: 13.5px; font-family: var(--font); font-variant-numeric: tabular-nums; } .fig.ink .nm { fill: #fff; font-weight: 620; font-size: 14.5px; }
-.seg.dark { background: rgb(255 255 255 / .12); } .seg.dark button { color: #dcdaf0; } .seg.dark button:hover { color: #fff; } .seg.dark button.on { color: var(--text); }
-.scs { display: grid; gap: 4px; } .scs > div { display: grid; grid-template-columns: 190px minmax(0, 1fr) 54px; gap: 18px; align-items: center; min-height: 50px; } .scs span { font-weight: 560; font-size: 17px; } .scs > div > div { position: relative; height: 100%; min-height: 50px; background: linear-gradient(rgb(255 255 255 / .16), rgb(255 255 255 / .16)) center / 100% 1px no-repeat; } .scs u { position: absolute; top: 50%; height: 12px; margin-top: -6px; border-radius: 6px; background: rgb(174 172 201 / .42); } .scs i { position: absolute; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #fff; } .scs b { font-size: 25px; font-weight: 720; letter-spacing: -.04em; text-align: right; } .scs .me span, .scs .me b { color: #a79eff; } .scs .me i { background: #8d82ff; } .scs .me u { background: rgb(141 130 255 / .45); }
+.fig.ink { background: var(--text); color: #fff; padding: 26px 28px; } .fig.ink b, .fig.ink .h3 { color: #fff; } .fig.ink .fig-h p { color: #c2d1d6; font-size: 15.5px; margin-top: 5px; max-width: 46em; line-height: 1.45; } .fig.ink svg { display: block; width: 100%; height: auto; touch-action: pan-y; } .fig.ink figcaption { color: #c2d1d6; font-size: 15px; min-height: 3em; } .fig.ink figcaption b { color: #fff; }
+.fig.ink text, .ink text { fill: #c2d1d6; font-size: 13.5px; font-family: var(--font); font-variant-numeric: tabular-nums; } .fig.ink .nm { fill: #fff; font-weight: 620; font-size: 14.5px; }
+.seg.dark { background: rgb(255 255 255 / .12); } .seg.dark button { color: #d8e4e8; } .seg.dark button:hover { color: #fff; } .seg.dark button.on { color: var(--text); }
+.scs { display: grid; gap: 4px; } .scs > div { display: grid; grid-template-columns: 190px minmax(0, 1fr) 54px; gap: 18px; align-items: center; min-height: 50px; } .scs span { color: #c2d1d6; font-weight: 500; font-size: 17px; } .scs > div > div { position: relative; height: 100%; min-height: 50px; background: linear-gradient(rgb(255 255 255 / .16), rgb(255 255 255 / .16)) center / 100% 1px no-repeat; } .scs u { position: absolute; top: 50%; height: 12px; margin-top: -6px; border-radius: 6px; background: rgb(163 184 191 / .32); } .scs i { position: absolute; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #fff; } .scs b { font-size: 25px; font-weight: 720; letter-spacing: -.04em; text-align: right; } .scs b { color: #c2d1d6; } .scs .me span, .scs .me b { color: #fff; font-weight: 700; } .scs i { background: #a3b8bf; } .scs .me i { background: #fff; } .scs .me u { background: rgb(255 255 255 / .55); }
 .brs { display: grid; gap: 11px; } .brs > div { display: grid; grid-template-columns: minmax(120px, 210px) minmax(0, 1fr) 48px; gap: 14px; align-items: center; font-size: 15px; line-height: 1.3; } .brs > div > div { height: 16px; } .brs i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; } .brs b { text-align: right; }
 @media (max-width: 720px) { .fig.ink { padding: 20px 16px; } .scs > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 6px 0; } .scs > div > div { grid-column: 1 / -1; grid-row: 2; min-height: 34px; } .brs > div { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; } .brs > div > div { grid-column: 1 / -1; grid-row: 2; height: 12px; } }
 `;

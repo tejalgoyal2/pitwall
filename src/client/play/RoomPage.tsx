@@ -76,7 +76,7 @@ function Lobby({ state, pack, ci, me, name, setName, joined, ctx, onJoin, onStar
         <p className="lead">You all run {car.name}'s car in {shortName(pack.name)} {pack.year}, on one shared clock. Whoever makes the better pit calls wins, and BOX-1 is playing too.</p>
         <Series room={ctx} me={me} />
         <ul className="lob-crew" aria-label="In the room">
-          {crew.map((p) => <li key={p.pid} style={p.pid === me ? { background: "#ffd400", color: "#14122b" } : { background: p.color, color: "#14122b", opacity: p.online ? 1 : .55 }}><b>{p.name}</b>{p.pid === me ? "You" : !p.online ? "Away" : p.host ? "Invited you" : "Ready"}</li>)}
+          {crew.map((p) => <li key={p.pid} style={p.pid === me ? { background: "#ffd400", color: "#0d2129" } : { background: p.color, color: "#0d2129", opacity: p.online ? 1 : .55 }}><b>{p.name}</b>{p.pid === me ? "You" : !p.online ? "Away" : p.host ? "Invited you" : "Ready"}</li>)}
           <li className="ai"><b>BOX-1</b>AI</li>
           {state.players.length < 2 && joined && <li className="empty"><b>Your friend</b>Not here yet</li>}
         </ul>

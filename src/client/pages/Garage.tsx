@@ -31,14 +31,14 @@ export default function Garage() {
   return (
     <section className="room garage" data-room style={{ ["--room" as any]: colour, ["--on" as any]: inkOn(colour) }}>
       <style>{CSS}</style>
-      <RoomView car={spec} shot="hero" offset={phone ? [0, .02] : [.10, -.02]} zoom={phone ? 1.12 : 1.14} onRoom={(r) => (room.current = r)} label={`${d.name}'s ${t.short}. Drag to turn it.`} />
+      <RoomView car={spec} shot="hero" offset={phone ? [0, .02] : part ? [-.05, .04] : [.10, -.02]} zoom={phone ? 1.12 : 1.14} onRoom={(r) => (room.current = r)} label={`${d.name}'s ${t.short}. Drag to turn it.`} />
       <div className="wrap g-in">
         <div className="g-top">
           <div>
             <h1 className="h1">{t.short}</h1>
             <div className="g-drv" role="group" aria-label="Driver">{t.drivers.map((x, i) => <button key={x.n} aria-pressed={i === di} disabled={busy} onClick={() => setDi(i)}><b className="num">{x.n}</b> {x.name}</button>)}</div>
           </div>
-          <div className="g-part" role="group" aria-label="Look closer">
+          <div className={`g-part${p ? " open" : ""}`} role="group" aria-label="Look closer">
             <div className="g-parts">{PARTS.map((x) => <button key={x.id} aria-pressed={part === x.id} onClick={() => look(part === x.id ? null : x.id)}>{x.name}</button>)}</div>
             {p && <div key={p.id} className="g-text fade-in"><p>{p.text}</p>
               {p.act === "flaps" && <button className="btn ghost sm" onClick={() => { room.current?.flaps(!open); setOpen(!open); }}>{open ? "Stand the flaps up" : "Lay the flaps flat"}</button>}
@@ -50,7 +50,7 @@ export default function Garage() {
           <div className="g-stop"><span>Pit stop for</span>{(["S", "M", "H", "I", "W"] as Compound[]).map((c) => <button key={c} aria-label={`Pit stop for ${COMPOUND_NAME[c]} tyres`} title={COMPOUND_NAME[c]} aria-pressed={tyre === c} disabled={busy} onClick={() => stop(c)}><Tyre c={c} size="lg" /></button>)}</div>
           <Link to={last ? `/play?race=${last.id}&driver=${d.code}` : "/play"} className="btn">Race this car</Link>
         </div>
-        <div className="g-teams" role="group" aria-label="Team">{TEAMS.map((x, i) => <button key={x.team} aria-pressed={i === ti} disabled={busy} style={{ background: roomFor(x.team), color: inkOn(roomFor(x.team)) }} onClick={() => { reset(); setDi(0); setTi(i); }}>{x.short}</button>)}</div>
+        <div className="g-teams" role="group" aria-label="Team">{TEAMS.map((x, i) => <button key={x.team} aria-pressed={i === ti} disabled={busy} onClick={() => { reset(); setDi(0); setTi(i); }}><i style={{ background: roomFor(x.team) }} />{x.short}</button>)}</div>
       </div>
     </section>
   );
@@ -60,14 +60,14 @@ const CSS = `
 .garage { height: 100svh; min-height: 640px; }
 .g-in { position: relative; height: 100%; padding-top: calc(var(--nav) + 26px); display: flex; flex-direction: column; pointer-events: none; } .g-in button, .g-in a { pointer-events: auto; }
 .g-top { display: flex; justify-content: space-between; gap: 30px; flex: 1; }
-.garage h1 { font-size: clamp(54px, 8vw, 124px); }
+.garage h1 { font-size: clamp(38px, 6.6vw, 104px); }
 .g-drv { display: flex; gap: 6px 22px; margin-top: 18px; flex-wrap: wrap; } .g-drv button { border: 0; background: none; padding: 6px 0; cursor: pointer; font-size: 18px; font-weight: 540; border-bottom: 3px solid transparent; color: var(--soft); } .g-drv button[aria-pressed=true] { border-color: var(--on); color: var(--on); } .g-drv b { margin-right: 4px; }
-.g-part { width: 270px; text-align: right; } .g-parts { display: grid; justify-items: end; gap: 2px; }
+.g-part { width: 290px; text-align: right; align-self: flex-start; padding: 12px 0 14px; } @media (min-width: 901px) { .g-part.open { padding: 12px 20px 20px; margin-right: -20px; border-radius: 14px; background: var(--room); } } .g-parts { display: grid; justify-items: end; gap: 2px; }
 .g-parts button { border: 0; background: none; cursor: pointer; padding: 6px 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; color: var(--soft); text-decoration: underline transparent 2.5px; text-underline-offset: 6px; transition: text-decoration-color var(--quick); } .g-parts button:hover, .g-parts button[aria-pressed=true] { color: var(--on); text-decoration-color: var(--on); }
 .g-text { margin-top: 18px; display: grid; justify-items: end; gap: 14px; line-height: 1.5; font-weight: 480; }
 .g-low { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-bottom: 22px; }
 .g-stop { display: flex; align-items: center; gap: 8px; font-weight: 600; } .g-stop > span { margin-right: 6px; } .g-stop button { border: 0; background: none; padding: 0; border-radius: 50%; cursor: pointer; transition: transform var(--quick); } .g-stop button:hover { transform: scale(1.1); } .g-stop button:disabled { cursor: progress; } .g-stop button[aria-pressed=true] { box-shadow: 0 0 0 3px var(--room), 0 0 0 5.5px var(--on); }
-.g-teams { display: flex; margin: 0 calc(50% - 50vw); overflow-x: auto; scrollbar-width: none; } .g-teams button { flex: 1 0 auto; min-height: 62px; border: 0; cursor: pointer; font-weight: 640; font-size: 15px; letter-spacing: -.015em; padding: 0 18px; box-shadow: inset 0 5px 0 transparent; transition: box-shadow var(--quick); } .g-teams button[aria-pressed=true], .g-teams button:hover { box-shadow: inset 0 5px 0 currentColor; } .g-teams button:focus-visible { outline-offset: -5px; outline-color: currentColor; }
+.g-teams { display: flex; margin: 0 calc(50% - 50vw); overflow-x: auto; scrollbar-width: none; background: #0d2129; color: #cddadf; } .g-teams i { display: block; width: 100%; height: 5px; position: absolute; left: 0; top: 0; transition: height var(--quick); } .g-teams button { position: relative; background: none; color: inherit; flex: 1 0 auto; min-height: 62px; border: 0; cursor: pointer; font-weight: 640; font-size: 15px; letter-spacing: -.015em; padding: 6px 16px 0; } .g-teams button[aria-pressed=true], .g-teams button:hover { color: #fff; } .g-teams button[aria-pressed=true] i, .g-teams button:hover i { height: 11px; } .g-teams button:focus-visible { outline-offset: -5px; outline-color: currentColor; }
 @media (max-width: 900px) {
   .g-in { padding-top: calc(var(--nav) + 6px); } .g-top { flex-direction: column; justify-content: space-between; gap: 0; } .g-drv { margin-top: 8px; } .g-drv button { font-size: 16px; }
   .g-part { width: auto; text-align: left; padding-bottom: 16px; display: flex; flex-direction: column-reverse; } .g-parts { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; } .g-parts button { white-space: nowrap; font-size: 17px; } .g-text { justify-items: start; margin: 0 0 10px; font-size: 15px; line-height: 1.42; }

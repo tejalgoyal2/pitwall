@@ -6,16 +6,16 @@ import { fmtGap, Link, type TowerRow, useLocation } from "./lib";
 import { inkOn } from "./three/livery";
 
 // ---------------------------------------------------------------- the room behind the nav
-let roomColour: string | null = null; const roomSubs = new Set<() => void>(), rooms: { colour: string | null }[] = [];
+let roomColour: string | null = null; const roomSubs = new Set<() => void>(), rooms: { colour: string | null; ink?: string }[] = [];
 function paintRoom() {
   roomColour = rooms[rooms.length - 1]?.colour ?? null; const h = document.documentElement.style;
-  if (roomColour) { h.setProperty("--room", roomColour); h.setProperty("--on", inkOn(roomColour)); }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", roomColour ?? "#eceef4"); roomSubs.forEach((f) => f());
+  if (roomColour) { h.setProperty("--room", roomColour); h.setProperty("--on", rooms[rooms.length - 1]?.ink ?? inkOn(roomColour)); }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", roomColour ?? "#edf1f2"); roomSubs.forEach((f) => f());
 }
 /** Floods the page's top section with a colour and lets the nav sit on it. The newest screen wins, whatever order React swaps them in. */
-export function useRoom(colour: string | null) {
-  const me = useRef({ colour }).current;
-  useLayoutEffect(() => { me.colour = colour; if (!rooms.includes(me)) rooms.push(me); paintRoom(); }, [colour, me]);
+export function useRoom(colour: string | null, ink?: string) {
+  const me = useRef<{ colour: string | null; ink?: string }>({ colour, ink }).current;
+  useLayoutEffect(() => { me.colour = colour; me.ink = ink; if (!rooms.includes(me)) rooms.push(me); paintRoom(); }, [colour, ink, me]);
   useLayoutEffect(() => () => { const i = rooms.indexOf(me); if (i >= 0) rooms.splice(i, 1); paintRoom(); }, [me]);
 }
 
@@ -69,7 +69,7 @@ export function Footer() {
           <p style={{ maxWidth: 520 }}>Built by Tejal Goyal with timing data from <a href="https://openf1.org" target="_blank" rel="noreferrer">OpenF1</a>. An unofficial, non-commercial fan project, not associated with Formula 1, the teams or their sponsors. Their names and colours belong to them.</p>
         </div>
         <nav aria-label="Use it"><Link to="/play">Play a race</Link><Link to="/play?with=friends">Play with friends</Link><Link to="/races">All races</Link><Link to="/garage">Garage</Link></nav>
-        <nav aria-label="Read about it"><Link to="/story">How it works</Link><Link to="/lab">Results and caveats</Link><Link to="/story#mcp">MCP server</Link></nav>
+        <nav aria-label="Read about it"><Link to="/story">How it works</Link><Link to="/lab">Results and caveats</Link><Link to="/story#mcp">MCP server</Link><a href="https://github.com/tejalgoyal2/pitwall" target="_blank" rel="noreferrer">Code on GitHub</a></nav>
       </div>
     </footer>
   );

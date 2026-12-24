@@ -8,8 +8,9 @@
 // d = around the body from the spine (0) down to the floor (~1.3).
 
 export const X0 = -2.4, LEN = 5.2, GIRTH = 2.8;
-const W = 2048, H = Math.round((W * GIRTH) / LEN / 4) * 4;
-const FONT = "Geologica, system-ui, sans-serif";
+// twice the detail where there's a big screen to see it
+const W = typeof matchMedia !== "undefined" && matchMedia("(min-width: 900px)").matches ? 4096 : 2048, H = Math.round((W * GIRTH) / LEN / 4) * 4;
+const FONT = "'Special Gothic Expanded One', system-ui, sans-serif";
 
 export interface Paint {
   /** main body colour, second colour, accent */
@@ -19,6 +20,7 @@ export interface Paint {
   /** background the car is shown against */
   room: string;
   /** what's written on the car: sidepod, rear wing, engine cover */ pod: string; aero: string; tail: string;
+  /** the smaller names: beside the cockpit, then along the lower sidepod and the nose */ tub: string; more: [string, string, string];
   /** the nose cone is one moulding, so it is one colour; defaults to the body */ nose?: string;
   draw: (p: Pen) => void;
 }
@@ -54,7 +56,7 @@ export class Pen {
       g.setTransform((m * W) / LEN, 0, 0, (m * H) / GIRTH, ((s - X0) * W) / LEN, H / 2 + (m * d * H) / GIRTH);
       g.transform(1, 0, -(opt.slant ?? 0), 1, 0, 0);
       g.scale(size / 100, size / 100);
-      g.font = `${opt.weight ?? 800} 100px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = color; g.globalAlpha = opt.alpha ?? 1;
+      g.font = `400 100px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = color; g.globalAlpha = opt.alpha ?? 1;
       if ("letterSpacing" in g) (g as any).letterSpacing = `${opt.track ?? -3}px`;
       g.fillText(t, 0, 4);
       g.restore();
@@ -74,7 +76,7 @@ const NOSE: [number, number][] = [[2.8, 0], [2.8, .5], [2.15, .5], [2.15, 0]];
 
 const P: Record<string, Paint> = {
   McLaren: {
-    pod: "McLaren", aero: "Mastercard", tail: "Google",
+    pod: "McLaren", aero: "Mastercard", tail: "Google", tub: "Google", more: ["DP World", "Dell", "OKX"],
     a: "#ff6600", b: "#1a1c20", c: "#38b6ff", num: "#1a1c20", wing: "#ff6600", flap: "#1a1c20", end: "#ff6600", helmet: ["#ff7a00", "#e8f24a"], room: "#f07400",
     draw(p) {
       p.sweep(this.b, [[-2.4, .20], [-1.5, .36], [-.7, .74], [.1, .92], [.9, .84], [1.7, .52], [2.3, .42]], [[-2.4, 1.6], [2.3, 1.6]]);
@@ -82,7 +84,7 @@ const P: Record<string, Paint> = {
     },
   },
   Ferrari: {
-    pod: "Ferrari", aero: "hp", tail: "Shell",
+    pod: "Ferrari", aero: "hp", tail: "Shell", tub: "IBM", more: ["UniCredit", "Shell", "Ray-Ban"],
     a: "#d5001c", b: "#a40016", c: "#ffffff", num: "#ffffff", wing: "#d5001c", flap: "#ffffff", end: "#d5001c", helmet: ["#ffd400", "#d5001c"], rough: .5, room: "#c4001a",
     draw(p) {
       p.sweep("#121214", [[-2.4, .82], [-1.2, .92], [.2, 1.16], [1.1, 1.0], [1.8, .70]], [[-2.4, 1.6], [1.8, 1.6]]);
@@ -91,7 +93,7 @@ const P: Record<string, Paint> = {
     },
   },
   "Red Bull Racing": {
-    pod: "Red Bull", aero: "ORACLE", tail: "Ford",
+    pod: "Red Bull", aero: "ORACLE", tail: "Ford", tub: "Mobil 1", more: ["TAG Heuer", "Rokt", "Visa"],
     a: "#14214d", b: "#0b1330", c: "#e2132d", num: "#ffffff", wing: "#14214d", flap: "#e2132d", end: "#14214d", helmet: ["#14214d", "#ffc800"], rough: .55, coat: .35, room: "#1d2f6b", nose: "#ffc800",
     draw(p) {
       p.sweep(this.c, [[-2.2, .42], [-1.3, .52], [-.5, .70], [.42, .86]], [[-2.2, .58], [-1.3, .74], [-.5, .94], [.42, 1.0]]);
@@ -100,7 +102,7 @@ const P: Record<string, Paint> = {
     },
   },
   Mercedes: {
-    pod: "PETRONAS", aero: "PETRONAS", tail: "AMG",
+    pod: "PETRONAS", aero: "PETRONAS", tail: "AMG", tub: "Microsoft", more: ["CrowdStrike", "AMD", "UBS"],
     a: "#c8ccd0", b: "#0c0e10", c: "#00d7b6", num: "#0c0e10", wing: "#0c0e10", flap: "#00d7b6", end: "#0c0e10", helmet: ["#f2f2f2", "#00d7b6"], metal: .55, rough: .34, room: "#00a88f",
     draw(p) {
       p.sweep(this.b, [[.95, 0], [.72, .28], [.55, .62], [.80, 1.0], [1.5, 1.05]], [[-2.4, 0], [-2.4, 1.6], [1.5, 1.6]]);
@@ -109,7 +111,7 @@ const P: Record<string, Paint> = {
     },
   },
   "Aston Martin": {
-    pod: "aramco", aero: "aramco", tail: "HONDA",
+    pod: "aramco", aero: "aramco", tail: "HONDA", tub: "Cognizant", more: ["Maaden", "Valvoline", "arm"],
     a: "#00594f", b: "#04231f", c: "#cedc00", num: "#ffffff", wing: "#00594f", flap: "#cedc00", end: "#00594f", helmet: ["#00594f", "#cedc00"], metal: .35, rough: .36, room: "#00685c",
     draw(p) {
       p.sweep(this.b, [[-2.4, .60], [-1.3, .78], [0, 1.06], [1.1, .98], [2.0, .56], [2.8, .36]], [[-2.4, 1.6], [2.8, 1.6]]);
@@ -118,7 +120,7 @@ const P: Record<string, Paint> = {
     },
   },
   Alpine: {
-    pod: "BWT", aero: "BWT", tail: "Alpine",
+    pod: "BWT", aero: "BWT", tail: "Alpine", tub: "MSC", more: ["eToro", "Castore", "H. Moser"],
     a: "#0a5fd9", b: "#0b1230", c: "#ff7ab8", num: "#ffffff", wing: "#ff7ab8", flap: "#0a5fd9", end: "#0a5fd9", helmet: ["#0a5fd9", "#ff7ab8"], room: "#0b62d6", nose: "#ff7ab8",
     draw(p) {
       p.sweep(this.b, [[-2.4, .72], [-1, .92], [.2, 1.12], [1.2, .92], [2, .56]], [[-2.4, 1.6], [2, 1.6]]);
@@ -127,7 +129,7 @@ const P: Record<string, Paint> = {
     },
   },
   Williams: {
-    pod: "Atlassian", aero: "Atlassian", tail: "Williams",
+    pod: "Atlassian", aero: "Atlassian", tail: "Williams", tub: "Santander", more: ["Komatsu", "Duracell", "Barclays"],
     a: "#1259e0", b: "#071a52", c: "#7fd0ff", num: "#ffffff", wing: "#071a52", flap: "#7fd0ff", end: "#1259e0", helmet: ["#ffffff", "#1259e0"], room: "#1a5fe0",
     draw(p) {
       p.fade(this.b, "rgba(7,26,82,0)", -2.3, -.1);
@@ -137,7 +139,7 @@ const P: Record<string, Paint> = {
     },
   },
   "Racing Bulls": {
-    pod: "VISA", aero: "Visa Cash App", tail: "Ford",
+    pod: "VISA", aero: "Visa Cash App", tail: "Ford", tub: "Cash App", more: ["HUGO", "Tudor", "Orlen"],
     a: "#f4f6fb", b: "#1c39bb", c: "#ff2d3c", num: "#1c39bb", wing: "#f4f6fb", flap: "#1c39bb", end: "#f4f6fb", helmet: ["#1c39bb", "#ffffff"], room: "#4a72ec",
     draw(p) {
       p.sweep(this.b, [[-2.4, .52], [-1.2, .66], [-.1, .98], [.9, .92], [1.8, .58]], [[-2.4, 1.6], [1.8, 1.6]]);
@@ -147,7 +149,7 @@ const P: Record<string, Paint> = {
     },
   },
   "Haas F1 Team": {
-    pod: "HAAS", aero: "HAAS", tail: "GAZOO",
+    pod: "HAAS", aero: "HAAS", tail: "GAZOO", tub: "Toyota", more: ["MoneyGram", "Singha", "Haas CNC"],
     a: "#f2f2f2", b: "#16181b", c: "#e6002b", num: "#16181b", wing: "#16181b", flap: "#e6002b", end: "#f2f2f2", helmet: ["#16181b", "#e6002b"], room: "#8d959b",
     draw(p) {
       p.poly(this.b, [[-2.4, 0], [-.92, 0], [-.42, .60], [-.05, 1.6], [-2.4, 1.6]]);
@@ -156,7 +158,7 @@ const P: Record<string, Paint> = {
     },
   },
   Audi: {
-    pod: "Audi", aero: "Revolut", tail: "Audi",
+    pod: "Audi", aero: "Revolut", tail: "Audi", tub: "bp", more: ["adidas", "Revolut", "Audi Sport"],
     a: "#b9b7b2", b: "#101113", c: "#f50537", num: "#101113", wing: "#101113", flap: "#f50537", end: "#101113", helmet: ["#101113", "#f50537"], metal: .7, rough: .38, coat: .6, room: "#d8d4cc",
     draw(p) {
       p.poly(this.b, [[-2.4, 0], [.02, 0], [-.18, .55], [-.18, 1.6], [-2.4, 1.6]]);
@@ -165,7 +167,7 @@ const P: Record<string, Paint> = {
     },
   },
   Cadillac: {
-    pod: "Cadillac", aero: "CADILLAC", tail: "V",
+    pod: "Cadillac", aero: "CADILLAC", tail: "V", tub: "TWG", more: ["Tommy Hilfiger", "Jim Beam", "GM"],
     a: "#f3f3f1", b: "#0d0e10", c: "#c9a45c", num: "#0d0e10", wing: "#0d0e10", flap: "#f3f3f1", end: "#0d0e10", helmet: ["#0d0e10", "#f3f3f1"], room: "#5b6168",
     draw(p) {
       p.sweep(this.b, [[-2.4, 0], [-1.6, .10], [-.6, .42], [.3, .80], [1.2, .74], [2.1, .42], [2.8, .26]], [[-2.4, 1.6], [2.8, 1.6]]);
@@ -173,7 +175,7 @@ const P: Record<string, Paint> = {
     },
   },
   "Kick Sauber": {
-    pod: "KICK", aero: "KICK", tail: "Stake",
+    pod: "KICK", aero: "KICK", tail: "Stake", tub: "Stake", more: ["Everdome", "Sauber", "Pirelli"],
     a: "#101312", b: "#070808", c: "#19e019", num: "#19e019", wing: "#101312", flap: "#19e019", end: "#19e019", helmet: ["#19e019", "#101312"], room: "#14b814", nose: "#19e019",
     draw(p) {
       p.poly(this.c, [[-2.4, 0], [-1.45, 0], [-1.0, .5], [-.45, .88], [-.45, 1.05], [-1.3, .85], [-2.4, .75]]);
@@ -181,12 +183,12 @@ const P: Record<string, Paint> = {
     },
   },
   AlphaTauri: {
-    pod: "AlphaTauri", aero: "AlphaTauri", tail: "Honda",
+    pod: "AlphaTauri", aero: "AlphaTauri", tail: "Honda", tub: "Orlen", more: ["HRC", "Casio", "Buzz"],
     a: "#f1f4f7", b: "#16283f", c: "#5e8faa", num: "#ffffff", wing: "#16283f", flap: "#f1f4f7", end: "#16283f", helmet: ["#16283f", "#ffffff"], room: "#3f6c86",
     draw(p) { p.poly(this.b, [[-2.4, 0], [.1, 0], [-.2, .5], [-.35, 1.6], [-2.4, 1.6]]); p.sweep(this.b, [[-.4, .98], [.8, .92], [1.8, .52], [2.8, .3]], [[-.4, 1.6], [2.8, 1.6]]); },
   },
   "Alfa Romeo": {
-    pod: "Alfa Romeo", aero: "Alfa Romeo", tail: "Sauber",
+    pod: "Alfa Romeo", aero: "Alfa Romeo", tail: "Sauber", tub: "Stake", more: ["Orlen", "Puma", "Sauber"],
     a: "#a5122a", b: "#0f0f11", c: "#ffffff", num: "#ffffff", wing: "#0f0f11", flap: "#a5122a", end: "#a5122a", helmet: ["#a5122a", "#ffffff"], metal: .3, rough: .4, room: "#9b1c33",
     draw(p) { p.poly(this.b, [[-2.4, 0], [-1.0, 0], [-.35, .7], [.1, 1.6], [-2.4, 1.6]]); p.sweep(this.b, [[-.2, 1.0], [.8, .92], [2.8, .3]], [[-.2, 1.6], [2.8, 1.6]]); },
   },
@@ -200,7 +202,7 @@ export const roomFor = (team: string) => paintFor(team).room;
 export function inkOn(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
   const l = .2126 * r + .7152 * g + .0722 * b;
-  return 1.05 / (l + .05) >= 3.4 ? "#ffffff" : "#14122b";
+  return 1.05 / (l + .05) >= 3.4 ? "#ffffff" : "#0d2129";
 }
 
 function canvas(w: number, h: number) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
@@ -212,15 +214,17 @@ export function bodyCanvas(team: string, code: string, n: number) {
   const p = new Pen(g, code, String(n));
   t.draw(p);
   p.poly(t.nose ?? t.a, [[2.8, 0], [2.8, 1.4], [2.27, 1.4], [2.27, 0]]);
-  // ---- number on the engine cover, and across the nose for the camera ahead
-  const flank = sampleInk(g, -.98, .30), pod = sampleInk(g, -.16, .700), nose = sampleInk(g, 1.75, .0), tub = sampleInk(g, 1.02, .44);
-  p.text(String(n), -1.02, .285, .30, flank, { slant: .16, weight: 900 });
-  p.text(t.pod, -.16, .700, Math.min(.118, .84 / (t.pod.length * .58)), pod, { slant: .16, weight: 860, track: -2 });
-  p.text(code, 1.02, .42, .115, tub, { slant: .16, weight: 800, track: 4 });
-  p.text(t.tail, -1.64, .215, Math.min(.085, .40 / (t.tail.length * .58)), sampleInk(g, -1.64, .22), { slant: .16, weight: 800, track: 0 });
+  // ---- number on the engine cover, sponsors where a real car carries them
+  const put = (txt: string, x: number, d: number, size: number, max: number, o: { weight?: number; track?: number } = {}) => p.text(txt, x, d, Math.min(size, max / (txt.length * .58)), sampleInk(g, x, d), { slant: .16, weight: 820, track: -2, ...o });
+  put(String(n), -1.02, .285, .30, 9, { weight: 900 });
+  put(t.pod, -.10, .700, .150, 1.02, { weight: 860 });
+  put(t.tub, 1.00, .42, .098, .50); put(t.tail, -1.64, .215, .085, .40, { track: 0 });
+  put(t.more[0], -.92, .640, .060, .40); put(t.more[1], .02, .905, .058, .34); put(t.more[2], 1.56, .335, .055, .30);
+  p.text(code, .62, .20, .050, sampleInk(g, .62, .20), { slant: .16, weight: 800, track: 6 });
+  const nose = sampleInk(g, 1.75, .0);
   // across the nose, read from the front
   g.save(); g.setTransform(0, -H / GIRTH, W / LEN, 0, ((1.98 - X0) * W) / LEN, H / 2); g.scale(.0019, .0019);
-  g.font = `900 100px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = nose; g.fillText(String(n), 0, 6); g.restore();
+  g.font = `400 100px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = nose; g.fillText(String(n), 0, 6); g.restore();
   // ---- panel gaps, fasteners, louvres: the detail that gives the body its scale
   const gap = "rgba(0,0,0,.42)", hi = "rgba(255,255,255,.16)";
   const seam = (pts: [number, number][]) => { p.line(gap, .0042, pts); p.line(hi, .0022, pts.map(([s, d]) => [s + .0035, d + .0035] as [number, number])); };
@@ -258,7 +262,7 @@ export function endplateCanvas(team: string, front: boolean) {
 export function flapCanvas(team: string) {
   const t = paintFor(team), c = canvas(1024, 160), g = c.getContext("2d")!;
   g.fillStyle = t.flap; g.fillRect(0, 0, 1024, 160);
-  g.fillStyle = inkOn(t.flap); g.font = `800 96px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.translate(512, 78); g.fillText(t.aero, 0, 6, 940);
+  g.fillStyle = inkOn(t.flap); g.font = `400 96px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.translate(512, 78); g.fillText(t.aero, 0, 6, 940);
   return c;
 }
 
@@ -266,12 +270,15 @@ export function flapCanvas(team: string) {
 export function tyreCanvas(color: string, compound: string) {
   const S = 1024, c = canvas(S, S), g = c.getContext("2d")!, m = S / 2, px = (r: number) => (r / .74) * S;
   g.fillStyle = "#17181a"; g.fillRect(0, 0, S, S); g.translate(m, m);
+  // the tread: every point across its width samples this outer ring, so scuffs drawn here run straight across the tyre
+  g.lineWidth = px(.03); g.strokeStyle = "#29292a"; g.beginPath(); g.arc(0, 0, px(.360), 0, 7); g.stroke();
+  for (let i = 0, a = 0; i < 260; i++) { a += .012 + ((i * 7919) % 97) / 4200; const v = 34 + ((i * 104729) % 23); g.strokeStyle = `rgba(${v + 8},${v + 6},${v + 4},.55)`; g.beginPath(); g.arc(0, 0, px(.360), a, a + .006 + ((i * 31) % 11) / 900); g.stroke(); }
   g.strokeStyle = "#0e0f10"; g.lineWidth = 2; for (const r of [.262, .285, .322]) { g.beginPath(); g.arc(0, 0, px(r), 0, 7); g.stroke(); }
   g.strokeStyle = color; g.lineWidth = px(.0085);
   for (let q = 0; q < 2; q++) { g.beginPath(); g.arc(0, 0, px(.318), q * Math.PI + .62, q * Math.PI + Math.PI - .62); g.stroke(); }
   g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
   const arc = (text: string, mid: number, r: number, size: number, sp: number) => {
-    g.font = `800 ${size}px ${FONT}`; const w = [...text].map((ch) => g.measureText(ch).width + sp), tot = w.reduce((a, b) => a + b, 0); let a = mid - tot / 2 / r;
+    g.font = `400 ${size}px ${FONT}`; const w = [...text].map((ch) => g.measureText(ch).width + sp), tot = w.reduce((a, b) => a + b, 0); let a = mid - tot / 2 / r;
     [...text].forEach((ch, i) => { a += w[i] / 2 / r; g.save(); g.rotate(a); g.translate(0, -r); g.fillText(ch, 0, 0); g.restore(); a += w[i] / 2 / r; });
   };
   arc("PIRELLI", 0, px(.297), 66, 7); arc(/inter|wet/i.test(compound) ? "CINTURATO" : "P ZERO", Math.PI, px(.297), 62, 7);
