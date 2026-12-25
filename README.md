@@ -20,6 +20,12 @@ BOX-1 is three small neural networks, designed and trained for this one job. The
 | `POST /api/decide` | BOX-1 as an API: typed questions in, one choice and its probabilities out |
 | `POST /mcp` | Nine strategy tools for other AI agents |
 
+![Nine of the eleven 2026 cars, each in its own team's garage](docs/media/garages.jpg)
+
+![Nine of the 26 circuits: Monza, Monaco, Silverstone, Spa, Singapore, Suzuka, Lusail, Las Vegas and Zandvoort](docs/media/circuits.jpg)
+
+<sub>Circuit models contain data © OpenStreetMap contributors.</sub>
+
 ## Results
 
 Test set: the whole 2026 season, 18 races and 547 real pit stops, never used for training. The final model was run on it once. On every lap, for every car, each strategist says pit or stay out before the team acts. A call counts if a real stop follows within two laps.

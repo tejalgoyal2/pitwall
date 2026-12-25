@@ -44,7 +44,7 @@ function FirstCall() {
   const answer = async (p: "pit" | "stay") => {
     if (step !== "ask") return; setPick(p); setHot(null); setStep("act");
     // the page never waits on the 3D: if the car isn't there yet, or is off screen, the answer still arrives
-    if (scene.current) await Promise.race([scene.current.choose(p, c.fit), new Promise((ok) => setTimeout(ok, p === "pit" ? 5400 : 3300))]);
+    if (scene.current) await Promise.race([scene.current.choose(p, c.fit), new Promise((ok) => setTimeout(ok, p === "pit" ? 8500 : 5000))]);
     setScore((s) => [...s, p === c.right]); setStep("told");
   };
   const live = useRef(answer); live.current = answer;

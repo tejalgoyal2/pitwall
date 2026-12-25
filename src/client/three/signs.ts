@@ -21,18 +21,20 @@ const BOARDS = SERIES;
 const partners = (team: string) => (PARTNERS[team] ?? BOARDS).filter((n) => BRANDS[n]).slice(0, 8);
 
 /** marks that are only themselves in their own colours */
-const OWN = new Set(["Shell", "Mastercard", "Gulf", "Castrol", "Duracell", "TGR", "BWT", "Pirelli", "Singha", "bp", "Komatsu"]);
+const OWN = new Set(["Shell", "Mastercard", "Gulf", "Castrol", "Duracell", "TGR", "BWT", "Pirelli", "Singha", "bp", "Tommy", "US flag"]);
+/** marks that only work on their own background */
+const BOXED = new Set(["Playn Go"]);
 /** marks in one row, each as wide as it needs to be */
-const row = (g: CanvasRenderingContext2D, names: string[], x: number, y: number, w: number, h: number, fg?: string) => { const cell = w / names.length; names.forEach((n, i) => drawBrand(g, n, x + cell * (i + .14), y, cell * .72, h, fg && !OWN.has(n) ? { fg, mono: true } : {})); };
+const row = (g: CanvasRenderingContext2D, names: string[], x: number, y: number, w: number, h: number, fg?: string, bg?: string) => { const cell = w / names.length; names.forEach((n, i) => drawBrand(g, n, x + cell * (i + .14), y, cell * .72, h, BOXED.has(n) ? { box: true } : fg && !OWN.has(n) ? { fg, bg, mono: true } : {})); };
 
 const boardStrip = () => { const N = BOARDS.filter((n) => BRANDS[n]), t = paint(8192, 256, (g, w, h) => { const c = w / 8; for (let i = 0; i < 8; i++) { const n = N[i % N.length], b = BRANDS[n]; g.fillStyle = b.bg; g.fillRect(i * c, 0, c + 1, h); const k = Math.min(h * .56, h * .56 * (c * .8) / brandWidth(n, h * .56)); drawBrand(g, n, i * c + c * .08, (h - k) / 2, c * .84, k); } }); t.wrapS = THREE.RepeatWrapping; return t; };
 const gantry = (p: Exclude<Place, "Garage">) => paint(4096, 512, (g, w, h) => { const e = EVENT[p]; g.fillStyle = e.bg; g.fillRect(0, 0, w, h); g.fillStyle = "#15151a"; g.fillRect(0, 0, 640, h); drawBrand(g, "F1", 90, 130, 460, 252, { fg: "#ffffff" }); drawBrand(g, e.title, 760, 130, 1180, 252, p === "Monza" ? {} : { fg: "#ffffff" }); g.fillStyle = e.fg; g.textBaseline = "middle"; g.font = "700 178px 'Special Gothic', sans-serif"; g.fillText(e.name[0], 2090, 172, 1900); g.font = "500 132px 'Special Gothic', sans-serif"; g.fillText(e.name[1], 2094, 350, 1900); });
 /** the painted end wall of the pit building */
 const mural = (p: Exclude<Place, "Garage">) => paint(1024, 1024, (g, w, h) => { const e = EVENT[p]; g.fillStyle = p === "Monza" ? "#0f4a2c" : p === "Baku" ? "#0d2c44" : "#4a0a28"; g.fillRect(0, 0, w, h); drawBrand(g, "F1", 150, 190, w - 300, 270, { fg: "#ffffff" }); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "700 96px 'Special Gothic', sans-serif"; g.fillText(e.name[0], w / 2, 640, w - 160); g.font = "500 66px 'Special Gothic', sans-serif"; g.fillText(e.name[1], w / 2, 740, w - 160); });
 /** the wall inside a team's garage: its own lockup in the middle, partners either side */
-const wall = (team: string) => paint(2048, 340, (g, w, h) => { const m = teamMark(team); g.fillStyle = m?.wall ?? "#141517"; g.fillRect(0, 0, w, h); drawTeamSign(g, team, w * .33, h * .12, w * .34, h * .76); const s = partners(team), k = m?.ink ?? "#fff"; row(g, s.slice(0, 2), w * .02, h * .34, w * .29, h * .32, k); row(g, s.slice(2, 4), w * .69, h * .34, w * .29, h * .32, k); });
+const wall = (team: string) => paint(2048, 340, (g, w, h) => { const m = teamMark(team); g.fillStyle = m?.wall ?? "#141517"; g.fillRect(0, 0, w, h); drawTeamSign(g, team, w * .33, h * .12, w * .34, h * .76); const s = partners(team), k = m?.ink ?? "#fff"; row(g, s.slice(0, 2), w * .02, h * .34, w * .29, h * .32, k, m?.wall); row(g, s.slice(2, 4), w * .69, h * .34, w * .29, h * .32, k, m?.wall); });
 /** two rows of partners, for the long side of the garage */
-const partnerWall = (team: string) => paint(2048, 352, (g, w, h) => { const m = teamMark(team); g.fillStyle = m?.wall ?? "#141517"; g.fillRect(0, 0, w, h); const s = partners(team), n = Math.ceil(s.length / 2), k = m?.ink ?? "#fff"; row(g, s.slice(0, n), w * .02, h * .17, w * .96, h * .24, k); row(g, s.slice(n), w * .02, h * .59, w * .96, h * .24, k); });
+const partnerWall = (team: string) => paint(2048, 352, (g, w, h) => { const m = teamMark(team); g.fillStyle = m?.wall ?? "#141517"; g.fillRect(0, 0, w, h); const s = partners(team), n = Math.ceil(s.length / 2), k = m?.ink ?? "#fff"; row(g, s.slice(0, n), w * .02, h * .17, w * .96, h * .24, k, m?.wall); row(g, s.slice(n), w * .02, h * .59, w * .96, h * .24, k, m?.wall); });
 
 /** the name over a garage door */
 function fascia(team: string, lit: number, w = 10.5, h = .74) {
