@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
     "typecheck": "tsc -b",
-    "car": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python scripts/blender/build_car.py -- --glb public/models/car.glb && sips -s format jpeg -s formatOptions 88 public/models/shadow.png --out public/models/shadow.jpg && rm public/models/shadow.png",
+    "car": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python scripts/blender/build_car.py -- --glb public/models/car.glb && cwebp -quiet -q 78 -resize 512 256 public/models/shadow.png -o public/models/shadow.webp && rm public/models/shadow.png",
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {

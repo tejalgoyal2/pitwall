@@ -52,6 +52,7 @@ export function Nav() {
         </button>
         <nav className={`nav-links${open ? " open" : ""}`} aria-label="Main">
           <Link to="/races" className={on("/races", "/watch")}>Races</Link>
+          <Link to="/circuits" className={on("/circuits")}>Circuits</Link>
           <Link to="/garage" className={on("/garage")}>Garage</Link>
           <Link to="/story" className={on("/story", "/how")}>How it works</Link>
           <Link to="/lab" className={on("/lab")}>Results</Link>
@@ -68,10 +69,10 @@ export function Footer() {
       <div className="wrap">
         <div>
           <Logo />
-          <p style={{ maxWidth: 520 }}>Built by Tejal Goyal with timing data from <a href="https://openf1.org" target="_blank" rel="noreferrer">OpenF1</a>. An unofficial, non-commercial fan project, not associated with Formula 1, the teams or their sponsors. Their names and colours belong to them.</p>
+          <p style={{ maxWidth: 520 }}>I'm Tejal Goyal and I built this because I shout at pit calls. The timing data comes from <a href="https://openf1.org" target="_blank" rel="noreferrer">OpenF1</a>. It's an unofficial fan project that makes no money. Formula 1, the teams and their sponsors have nothing to do with it, and their names and logos belong to them.</p>
         </div>
-        <nav aria-label="Use it"><Link to="/play">Play a race</Link><Link to="/play?with=friends">Play with friends</Link><Link to="/races">All races</Link><Link to="/garage">Garage</Link></nav>
-        <nav aria-label="Read about it"><Link to="/story">How it works</Link><Link to="/lab">Results and caveats</Link><Link to="/story#mcp">MCP server</Link><a href="https://github.com/tejalgoyal2/pitwall" target="_blank" rel="noreferrer">Code on GitHub</a></nav>
+        <nav aria-label="Use it"><Link to="/play">Play a race</Link><Link to="/play?with=friends">Play with friends</Link><Link to="/races">All races</Link><Link to="/circuits">Circuits</Link><Link to="/garage">Garage</Link></nav>
+        <nav aria-label="Read about it"><Link to="/story">How I built it</Link><Link to="/lab">The numbers</Link><Link to="/story#mcp">MCP server</Link><a href="https://github.com/tejalgoyal2/pitwall" target="_blank" rel="noreferrer">Code on GitHub</a></nav>
       </div>
     </footer>
   );

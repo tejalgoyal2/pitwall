@@ -2,11 +2,11 @@
 
 [![Pit, or stay out? George Russell's Mercedes arrives at the pit entry in Baku.](public/og.jpg)](https://pitwall.tgoyal.me)
 
-**[pitwall.tgoyal.me](https://pitwall.tgoyal.me)** · [how it works](https://pitwall.tgoyal.me/story) · [results and caveats](https://pitwall.tgoyal.me/lab)
+**[pitwall.tgoyal.me](https://pitwall.tgoyal.me)** · [how it works](https://pitwall.tgoyal.me/story) · [the circuits](https://pitwall.tgoyal.me/circuits) · [the numbers](https://pitwall.tgoyal.me/lab)
 
-Formula 1 teams have seconds to decide whether to pit. **BOX-1** is an AI that makes that call for the whole grid in under a millisecond, and says why. Pit Wall rebuilds real races from timing data, lets BOX-1 run a car through them, and lets you try to beat it, alone or against a friend.
+Every F1 fan is a race strategist for about ninety minutes on a Sunday. Pit Wall lets you find out if you're any good. It rebuilds 88 real races from timing data and hands you one car. You make the pit stops, everybody else drives the race they really drove, and **BOX-1**, an AI I trained, gets the same car and tries to beat you. You can also do it against your friends, at your own risk.
 
-BOX-1 is three small neural networks, designed and trained for this one job. The idea comes from TypeSafe's Jev, a model that answers fixed questions with probabilities instead of writing text. The model, code and training data here are our own.
+BOX-1 is three small neural networks, 17,542 numbers in all. It makes the call for the whole grid in about a thousandth of a second, in your browser, and says why. The idea comes from TypeSafe's Jev, a model that answers fixed questions with probabilities instead of writing text. The model, the code and the training data here are mine.
 
 | Page | What's there |
 |---|---|
@@ -14,6 +14,7 @@ BOX-1 is three small neural networks, designed and trained for this one job. The
 | `/play` | A whole race, from 0.25x to 8x. It stops when there's a call to make, and you can skip to the next one. BOX-1 runs the same car |
 | `/play/room/CODE` | The same, live with up to eight friends on one clock, with radio, series score and rematches |
 | `/watch/:id` | Any of 88 races on a model of the real circuit: BOX-1's forecast for the next 12 laps, its reasons, its odds, the rivals on its mind, and an LLM engineer to question |
+| `/circuits` | All 26 circuits as 3D models you can turn, with what each one does to strategy, and a ride round a lap behind the last winner |
 | `/garage` | All 11 cars of 2026 in their teams' garages, with a full pit crew that will change the tyres |
 | `/story` | How it works, starting with the network itself, live, for any lap of a race |
 | `/lab` | Every result, with ranges, baselines and what not to conclude |

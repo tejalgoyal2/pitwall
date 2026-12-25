@@ -19,6 +19,7 @@ describe("home page calls", () => {
   it.each(CALLS.map((c, i) => [`${c.place} ${c.year}`, i] as const))("%s: tyres, team's choice and BOX-1's choice are as stated", (_n, i) => {
     const { c, p, ci, now } = at(i);
     expect([p.laps, p.year, now.cmp, now.age]).toEqual([c.laps, c.year, c.on, c.age]);
+    expect([Math.round(stopLoss(p, c.lap)), Math.round(p.pitLoss)]).toEqual([c.cost, c.usual]); if (c.if_pit.includes("lose")) expect(c.if_pit).toContain(`${c.cost} seconds`);
     expect(realStrategy(p, ci).stops.some((s) => s.lap === c.lap) ? "pit" : "stay").toBe(c.team_did);
     expect(ai.call(p, c.lap - 1, ci, liveTyreModel(p, c.lap - 1)).box ? "pit" : "stay").toBe(c.box1);
   });

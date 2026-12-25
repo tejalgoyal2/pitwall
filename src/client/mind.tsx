@@ -50,7 +50,7 @@ function WhatIf({ pack, model, lap, ci }: { pack: RacePack; model: Brain; lap: n
   const o = r.g.options, best = o.reduce((a, b) => (b.finish < a.finish ? b : a), o[0]), close = o.length < 2 || Math.max(...o.map((x) => x.finish)) - best.finish < .25, d = r.g.duel;
   return (
     <div className="mind-if">
-      <h3>A guess, from lap {r.lap}<Info title="Why only a guess">BOX-1 plays the rest of the race out 300 times for each choice, with traffic, safety cars and other teams' stops. It only knows what had happened by lap {r.lap}. On the test season we couldn't prove these comparisons help, so take them as a second opinion.</Info></h3>
+      <h3>A guess, from lap {r.lap}<Info title="Why only a guess">BOX-1 plays the rest of the race out 300 times for each choice, with traffic, safety cars and other teams' stops. It only knows what had happened by lap {r.lap}. On the test season I couldn't prove these comparisons help, so take them as a second opinion.</Info></h3>
       {o.length > 0 && <table><thead><tr><th>Stop on</th><th>Podium</th><th>Likely finish</th></tr></thead><tbody>{o.map((x) => <tr key={x.lap} className={!close && x === best ? "best" : ""}><th className="num">Lap {x.lap}</th><td className="num">{pct(x.podium)}</td><td className="num">{x.finish.toFixed(1)}</td></tr>)}</tbody></table>}
       <p>{!o.length ? "It couldn't play this one out." : close ? "Too close to call: the timing hardly matters here." : `Lap ${best.lap} looks best.`} {d && r.rival && <>Against {r.rival}, just ahead: stop first and it comes out in front {pct(d.first)} of the time; let {r.rival} stop first and that's {pct(d.last)}.</>}</p>
       {lap !== r.lap && <button className="link" disabled={busy} onClick={ask}>{busy ? "Playing it out…" : "Ask again now"}</button>}

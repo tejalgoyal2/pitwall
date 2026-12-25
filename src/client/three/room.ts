@@ -60,7 +60,7 @@ export async function pitStop(car: Car, c: Compound, play: (ms: number, f: (t: n
 }
 
 export async function createRoom(o: RoomOptions): Promise<Room> {
-  const { canvas } = o, renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }), post = createPost(renderer);
+  const { canvas } = o, renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }), post = createPost(renderer, devicePixelRatio >= 1.5 ? 2 : 4);
   let dpr = Math.min(devicePixelRatio, 1.75); renderer.setPixelRatio(dpr); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(25, 1, .1, 1200), [set] = await Promise.all([loadSet("Garage", renderer), loadCar()]), car = await buildCar(o.car);
   scene.add(set.group); post.set({ expo: set.mood.expo, bloom: set.mood.bloom, wb: new THREE.Vector3(...set.mood.wb), punch: set.mood.punch ?? 1.2, sat: set.mood.sat ?? 1.2 });
@@ -117,7 +117,7 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
     if (Math.abs(tilt.tx - tilt.x) + Math.abs(tilt.ty - tilt.y) > .002) { tilt.x += (tilt.tx - tilt.x) * k; tilt.y += (tilt.ty - tilt.y) * k; dirty = 2; }
     if (Math.abs(offTo[0] - off[0]) + Math.abs(offTo[1] - off[1]) + Math.abs(zoomTo - zoom) > .0006) { off = [off[0] + (offTo[0] - off[0]) * k * .6, off[1] + (offTo[1] - off[1]) * k * .6]; zoom += (zoomTo - zoom) * k * .6; dirty = 2; }
     if (dirty > 0) { dirty--; draw(); }
-    if (dt < 200 && dirty) { frames++; spent += dt; if (frames === 90) { if (spent / frames > 24 && dpr > 1) { dpr = Math.max(1, dpr * .75); renderer.setPixelRatio(dpr); size(); } frames = 0; spent = 0; } }
+    if (dt < 200 && dirty) { frames++; spent += dt; if (frames === 90) { if (spent / frames > 24 && dpr > .7) { dpr = Math.max(.7, dpr * .75); renderer.setPixelRatio(dpr); size(); } frames = 0; spent = 0; } }
   };
   let seen = true; const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) dirty = 3; }); io.observe(canvas);
   const tick = (n: number) => { if (dead) return; raf = requestAnimationFrame(tick); const dt = Math.min(50, n - (last || n)); last = n; if (seen) step(dt); };

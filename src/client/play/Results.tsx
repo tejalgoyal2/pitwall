@@ -25,11 +25,11 @@ export function Results({ pack, ci, stops, ai, onRestart, room, me }: { pack: Ra
   }, [pack, ci, stops, ai, room?.players.length]);
   const { you, box, friends, real, better } = x, rivals = friends.length ? friends : [box], best = rivals.reduce((a, b) => (time(b.r) < time(a.r) ? b : a)), d = time(you.r) - time(best.r), tie = Math.abs(d) < .05;
   const beatBox = you.r.legal && time(you.r) < time(box.r) - .05, beatReal = you.r.legal && time(you.r) < time(real.r) - .05;
-  const head = !you.r.legal ? "Disqualified." : tie ? `Level with ${best.name}.` : d < 0 ? (friends.length > 1 ? "You won the room." : `You beat ${best.name}.`) : `${best.name} beat you.`;
+  const head = !you.r.legal ? "Disqualified" : tie ? `Level with ${best.name}` : d < 0 ? (friends.length > 1 ? "You won the room" : `You beat ${best.name}`) : `${best.name} beat you`;
   const margin = you.r.legal && best.r.legal && !tie ? `by ${Math.abs(d).toFixed(1)} seconds` : "";
   const was = car.result.pos ? `${shortTeam(car.team)} really finished ${ordinal(car.result.pos)}.` : `${shortTeam(car.team)} didn't finish.`;
-  const why = !you.r.legal ? (/60/.test(you.r.note ?? "") ? "A set of tyres did more than 60 laps, and they wouldn't have lasted." : "You only used one type of tyre. In a dry race you have to use two, so you needed at least one stop.")
-    : `You finished ${ordinal(you.r.finishPos)}. ${was}${friends.length && !best.r.legal ? ` ${best.name} was disqualified for using only one type of tyre.` : ""}${friends.length ? (beatBox ? " You beat BOX-1 too." : "") : beatReal && beatBox ? " You beat both of them." : beatReal ? " You did beat the real team." : ""}`;
+  const why = !you.r.legal ? (/60/.test(you.r.note ?? "") ? "You asked one set of tyres to do more than 60 laps. They'd have been string by the end." : "You only used one type of tyre. In a dry race the rules want two, so you needed at least one stop.")
+    : `You finished ${ordinal(you.r.finishPos)}. ${was}${friends.length && !best.r.legal ? ` ${best.name} was disqualified for using only one type of tyre.` : ""}${friends.length ? (beatBox ? " You beat BOX-1 too." : "") : beatReal && beatBox ? " You beat both of them. Screenshot this." : beatReal ? " You did beat the real team, though, and they do this for a living." : ""}`;
   const lines = [you, ...friends.slice(0, 3), box];
   return (
     <div>
@@ -49,10 +49,10 @@ export function Results({ pack, ci, stops, ai, onRestart, room, me }: { pack: Ra
         <div className="res-two">
           <div>
             <h2 className="h2">Where it was won</h2>
-            <p className="lead">Each line is the same car on a different strategy, compared with what {shortTeam(car.team)} really did. Up is ahead. A line drops when that car pits, and climbs when the real one does.<Info title="How it's scored">We take the real car's race time and adjust it lap by lap for the difference in tyres, and for the cost of each stop: less under a safety car, nothing under a red flag. Traffic isn't modelled, so call a second or two a tie.</Info></p>
+            <p className="lead">Everyone here drove the same car, just with different stops. The flat line is what {shortTeam(car.team)} really did, and up is ahead of them. A line drops when that car pits, and climbs when the real one does.<Info title="How it's scored">It starts from the real car's race time and adjusts it lap by lap for the difference in tyres, and for the cost of each stop: less under a safety car, nothing under a red flag. It ignores traffic, so don't start an argument over a second or two.</Info></p>
           </div>
-          {better && better.gain > 1 && <div className="res-tip"><b>{you.r.legal ? "Your best missed chance" : "What would have saved it"}</b><p>{cap(better.text)}{you.r.legal ? <> would have been worth {better.gain.toFixed(1)} seconds{better.pos !== you.r.finishPos ? <> and {ordinal(better.pos)} place</> : null}.</> : <> would have made it legal, and you'd have finished {ordinal(better.pos)}.</>}</p></div>}
-          {better && better.gain <= 1 && you.r.legal && <div className="res-tip"><b>Close to perfect</b><p>We tried every single change to your strategy, and none was worth more than a second.</p></div>}
+          {better && better.gain > 1 && <div className="res-tip"><b>{you.r.legal ? "The one that got away" : "What would have saved it"}</b><p>{cap(better.text)}{you.r.legal ? <> would have been worth {better.gain.toFixed(1)} seconds{better.pos !== you.r.finishPos ? <> and {ordinal(better.pos)} place</> : null}.</> : <> would have made it legal, and you'd have finished {ordinal(better.pos)}.</>}</p></div>}
+          {better && better.gain <= 1 && you.r.legal && <div className="res-tip"><b>Nothing to add</b><p>I tried every single change to your strategy and none was worth more than a second. Annoyingly good.</p></div>}
         </div>
         <Chart pack={pack} lines={lines} zero={shortTeam(car.team)} />
         <div className="res-rows">{[...lines, real].sort((a, b) => time(a.r) - time(b.r)).map((l) => <div key={l.key} className="res-row"><i style={{ background: l.color }} /><b>{l.name}{l.key === "real" && <small>what really happened</small>}</b><StintBar pack={pack} ci={ci} stops={l.stops} /><span className="num">{l.r.legal ? ordinal(l.r.finishPos) : "Disqualified"}</span><span className="num dim">{l.key === "real" ? "" : fmtDelta(l.r.delta)}</span></div>)}</div>
@@ -100,7 +100,7 @@ function Board({ pack, code, stops, ok }: { pack: RacePack; code: string; stops:
   if (!ok && !lb?.rows?.length) return null;
   return (
     <section className="section lbd"><div className="wrap res-two">
-      <div><h2 className="h2">{sent ? `You're ${ordinal(sent.rank)}.` : "Leaderboard"}</h2><p className="lead">{sent ? "Our server replayed your stops to check the time." : `Everyone who has run ${code} in this race, fastest first.`}</p>
+      <div><h2 className="h2">{sent ? `You're ${ordinal(sent.rank)}.` : "Leaderboard"}</h2><p className="lead">{sent ? "The server replayed your stops to check the time, so no making it up." : `Everyone who has run ${code} in this race, fastest first.`}</p>
         {ok && !sent && <form onSubmit={submit}><input className="field" aria-label="Your name" placeholder="Your name" maxLength={16} value={name} onChange={(e) => setName(e.target.value)} /><button className="btn" disabled={busy || !name.trim()}>{busy ? "Saving…" : "Add my time"}</button></form>}{err && <p role="alert">{err}</p>}</div>
       {lb?.rows?.length ? <table className="t"><thead><tr><th>Name</th><th>Stops</th><th className="n">Finish</th><th className="n">Against the real car</th></tr></thead><tbody>{lb.rows.slice(0, 10).map((r, i) => <tr key={i}><td><b>{r.name}</b></td><td className="dim">{JSON.parse(r.stops).map((s: any) => `${s.lap} ${COMPOUND_NAME[s.cmp as Compound]}`).join(", ") || "None"}</td><td className="n">{ordinal(r.finish_pos)}</td><td className="n">{fmtDelta(r.delta)}</td></tr>)}</tbody></table> : <p className="lead">Nobody yet. Yours would be the first.</p>}
     </div></section>

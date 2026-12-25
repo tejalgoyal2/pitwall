@@ -17,7 +17,8 @@ import { dressPit } from "./signs";
 export type Place = Exclude<AnyPlace, "Garage">;
 export interface Approach {
   /** the car takes a lane; resolves when it's worth talking about */ choose(lane: "pit" | "stay", fit: Compound): Promise<void>;
-  /** a new car, a new circuit, back up the road */ next(car: CarSpec, place: Place): Promise<void>;
+  /** a new car, a new circuit, back up the road */ next(car: CarSpec, place: Place, shown?: () => void): Promise<void>;
+  /** fetch the next place while this one is being talked about */ warm(place: Place): void;
   /** lights a lane while it's being considered */ hint(lane: "pit" | "stay" | null): void;
   /** where a lane is on screen, in CSS pixels */ lane(l: "pit" | "stay"): { x: number; y: number };
   onPick(f: (l: "pit" | "stay") => void, over: (l: "pit" | "stay" | null) => void): void;
@@ -43,7 +44,7 @@ const SHOTS: Record<Place, Record<Shot, View>> = {
 const CROWD: Record<Place, { sun: number; ambient: number }> = { Monza: { sun: .9, ambient: 1.7 }, Baku: { sun: .9, ambient: 1.7 }, Qatar: { sun: .8, ambient: 2.2 } };
 
 export async function createApproach(o: { canvas: HTMLCanvasElement; car: CarSpec; place: Place; reduced?: boolean }): Promise<Approach> {
-  const { canvas } = o, renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }), post = createPost(renderer);
+  const { canvas } = o, renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }), post = createPost(renderer, devicePixelRatio >= 1.5 ? 2 : 4);
   let dpr = Math.min(devicePixelRatio, 1.75); renderer.setPixelRatio(dpr); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(36, 1, .3, 1400);
   const first = loadSet(o.place, renderer); await loadCar(); const car = await buildCar(o.car), rig = new THREE.Group(), contact = groundShadow(1); contact.position.y = .045; contact.renderOrder = 3; rig.add(car.group, contact); scene.add(rig);
@@ -115,7 +116,7 @@ export async function createApproach(o: { canvas: HTMLCanvasElement; car: CarSpe
     for (const f of pit?.flash ?? []) { f.uniforms.t.value = clock / 1000; if (!o.reduced) dirty = Math.max(dirty, 1); }
     if (dirty > 0) { dirty--; draw(); }
     // step the resolution down if this machine can't keep up
-    if (dt < 200) { frames++; spent += dt; if (frames === 90) { if (spent / frames > 24 && dpr > 1) { dpr = Math.max(1, dpr * .75); renderer.setPixelRatio(dpr); size(); } frames = 0; spent = 0; } }
+    if (dt < 200) { frames++; spent += dt; if (frames === 90) { if (spent / frames > 24 && dpr > .7) { dpr = Math.max(.7, dpr * .75); renderer.setPixelRatio(dpr); size(); } frames = 0; spent = 0; } }
   };
   const ro = new ResizeObserver(size); ro.observe(canvas); size();
   const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) dirty = 3; }); io.observe(canvas);
@@ -148,7 +149,8 @@ export async function createApproach(o: { canvas: HTMLCanvasElement; car: CarSpe
         slow = .0022; mode = "end";
       }
     },
-    async next(spec, p) { const s = await fetchSet(p); if (dead) return; ready.delete(now); anims = []; slow = 0; now = p; dress(s, spec); car.steer(0); car.paint(spec); dapple(car.group); x = o.reduced ? s.track.hold : -78; z = s.track.line; head = 0; view = V("intro"); dirty = 3; draw(); await arrive(); },
+    warm(p) { void fetchSet(p).catch(() => {}); },
+    async next(spec, p, shown) { const s = await fetchSet(p); if (dead) return; ready.delete(now); anims = []; slow = 0; now = p; dress(s, spec); car.steer(0); car.paint(spec); dapple(car.group); x = o.reduced ? s.track.hold : -78; z = s.track.line; head = 0; view = V("intro"); dirty = 3; draw(); shown?.(); await arrive(); },
     hint(l) { if (mode === "ask") hot = l; dirty = 2; },
     lane(l) { const T = set!.track; l === "pit" ? v3.set(15, 0, T.side * T.lane(15)) : v3.set(24, 0, T.side * -2.6); v3.project(cam); return { x: (v3.x * .5 + .5) * W, y: (-v3.y * .5 + .5) * H }; },
     onPick(f, g) { pickF.pick = f; pickF.over = g; },

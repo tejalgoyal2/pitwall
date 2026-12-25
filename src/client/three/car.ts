@@ -221,7 +221,7 @@ export function groundShadow(strength = .85) {
   });
   // no shadow until its picture has arrived, or the floor flashes black
   const on = (t: THREE.Texture) => { m.uniforms.t.value = t; m.uniforms.k.value = strength; };
-  if (shadowT?.image) on(shadowT); else new THREE.TextureLoader().load("/models/shadow.jpg", (t) => on((shadowT ??= t)));
+  if (shadowT?.image) on(shadowT); else new THREE.TextureLoader().load("/models/shadow.webp", (t) => on((shadowT ??= t)));
   const q = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.2), m); q.rotation.x = -Math.PI / 2; q.position.y = .004; q.renderOrder = 1;
   return q;
 }

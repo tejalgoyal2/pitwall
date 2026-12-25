@@ -9,11 +9,11 @@ import { roomFor } from "../three/livery";
 import type { Room, ShotName } from "../three/room";
 
 const PARTS: { id: ShotName; name: string; text: string; act?: "flaps" | "apart" }[] = [
-  { id: "fwing", name: "Front wing", text: "New for 2026: the front and rear wing flaps lie flat on the straights to cut drag, then stand up again for the corners.", act: "flaps" },
-  { id: "wheel", name: "Wheels", text: "The coloured band is the tyre type. In a stop, all four come off and four new ones go on in about two and a half seconds.", act: "apart" },
-  { id: "floor", name: "Floor", text: "Most of the car's grip comes from air. Some of it is squeezed under the floor, which pulls the car down onto the track." },
-  { id: "cockpit", name: "Cockpit", text: "The titanium hoop is the halo. It protects the driver's head, and it can carry the weight of a bus." },
-  { id: "rwing", name: "Rear wing", text: "The biggest source of drag on the car. Opening its flaps on the straights is worth a lot of speed.", act: "flaps" },
+  { id: "fwing", name: "Front wing", text: "New for 2026. The flaps on both wings lie flat on the straights so the car slips through the air, then stand up again for the corners. Yes, there's a button.", act: "flaps" },
+  { id: "wheel", name: "Wheels", text: "The colour tells you the tyre: red is soft, yellow is medium, white is hard. A good crew swaps all four in about two and a half seconds.", act: "apart" },
+  { id: "floor", name: "Floor", text: "A lot of the grip comes from down here. Air gets squeezed under the floor and pulls the whole car onto the track." },
+  { id: "cockpit", name: "Cockpit", text: "The titanium hoop is the halo. Plenty of fans hated how it looked, until it started saving lives. It can hold the weight of a bus." },
+  { id: "rwing", name: "Rear wing", text: "Great in corners, terrible on straights. Open its flaps and the car goes noticeably faster.", act: "flaps" },
 ];
 
 export default function Garage() {

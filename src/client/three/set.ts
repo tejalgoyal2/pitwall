@@ -111,8 +111,8 @@ const SURF: Record<string, [string | null, string, number, number, number]> = {
 
 export async function loadSet(place: Place, renderer: THREE.WebGLRenderer): Promise<PlaceSet> {
   const n = place.toLowerCase(), url = (x: string) => `/scenes/${n}${x}`, { l, d } = loader(), own: { dispose(): void }[] = [], keep = <T extends { dispose(): void }>(x: T) => (own.push(x), x);
-  const [gltf, meta, near, far, lm0, lm1, plate, sky, trees, treesN] = await Promise.all([l.loadAsync(url(".glb")), fetch(url(".json")).then((r) => r.json() as Promise<Meta>), loadTex(url("_near.webp")), loadTex(url("_far.webp")), loadTex(url("_lm0.webp"), false), place === "Garage" ? null : loadTex(url("_lm1.webp"), false), loadTex(url("_plate.webp")), loadTex(url("_sky.webp")), loadTex("/scenes/trees.webp"), loadTex("/scenes/trees_n.webp")]); d.dispose();
-  [near, far, lm0, lm1, plate, sky].forEach((t) => t && keep(t)); treesN.colorSpace = THREE.NoColorSpace; near.flipY = far.flipY = true;
+  const [gltf, meta, near, far, lm0, lm1, plate, sky, trees, treesN] = await Promise.all([l.loadAsync(url(".glb")), fetch(url(".json")).then((r) => r.json() as Promise<Meta>), loadTex(url("_near.webp")), loadTex(url("_far.webp")), loadTex(url("_lm0.webp"), false), place === "Garage" ? null : loadTex(url("_lm1.webp"), false), loadTex(url("_plate.webp")), loadTex(url("_sky.webp")), place === "Garage" ? null : loadTex("/scenes/trees.webp"), place === "Garage" ? null : loadTex("/scenes/trees_n.webp")]); d.dispose();
+  [near, far, lm0, lm1, plate, sky].forEach((t) => t && keep(t)); if (treesN) treesN.colorSpace = THREE.NoColorSpace; near.flipY = far.flipY = true;
   const track = new Track(place), mood = MOOD[place], group = new THREE.Group(), env = { value: null as THREE.CubeTexture | null };
   /** a map's corner (u=0,v=0) and far corner in world x,z */ const rect = ([x0, x1, z0, z1]: number[]) => new THREE.Vector4(x0, z0 * track.side, x1, z1 * track.side);
   const common = { range: { value: meta.range }, fogC: { value: new THREE.Color(mood.fog) }, fogK: { value: mood.fogK }, env, eye: { value: new THREE.Vector3() } };

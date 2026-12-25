@@ -1,0 +1,17 @@
+# Scenes, models and pictures: use the saved copy for an hour, then keep using it for a month while checking for a new one.
+# Built files in /assets are left to Cloudflare's default (always check). For a few seconds during a deploy a new file's
+# address can answer with the home page instead, and a "keep forever" rule would lock that mistake into a visitor's browser.
+/scenes/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=2592000
+/models/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=2592000
+/circuits/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=2592000
+/cars/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=2592000
+/draco/*
+  Cache-Control: public, max-age=2592000
+/data/races/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+/data/circuits/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=2592000

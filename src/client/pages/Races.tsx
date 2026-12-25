@@ -14,12 +14,12 @@ export default function Races() {
     <div className="wrap page">
       <style>{CSS}</style>
       <h1 className="h1">Races</h1>
-      <p className="lead" style={{ marginTop: 18 }}>{idx.length} Grands Prix, rebuilt lap by lap. Watch one with BOX-1 calling the stops, or run a car through it yourself.{y === years[0] && <> BOX-1 has never seen {y}.<Info title="Why that matters">It learned from 2023 to 2025 and is tested on {y}. That makes these the fairest races to judge it on.</Info></>}</p>
+      <p className="lead" style={{ marginTop: 18 }}>Pick the one you're still annoyed about. Watch it with BOX-1 making the calls, or take a car and do it properly yourself.{y === years[0] && <> BOX-1 has never seen a {y} race.<Info title="Why that matters">It learned from 2023 to 2025. On {y} it can't be remembering anything, so these are the fairest races to judge it on.</Info></>}</p>
       <div className="rc-bar">
         <div className="seg" role="group" aria-label="Season">{years.map((v) => <button key={v} aria-pressed={v === y} className={v === y ? "on" : ""} onClick={() => setYear(v)}>{v}</button>)}</div>
         <div className="seg" role="group" aria-label="Show">{FILTERS.map(([k, l]) => <button key={k} aria-pressed={k === f} className={k === f ? "on" : ""} onClick={() => setF(k)}>{l}</button>)}</div>
       </div>
-      {!list.length && <p className="lead">None in {y}. Try another season.</p>}
+      {!list.length && <p className="lead">None in {y}. A quiet year for it.</p>}
       <ul className="rc">
         {list.map((r, i) => (
           <li key={r.id} style={{ ["--w" as any]: r.winner?.color ?? "var(--dim)" }}>
@@ -29,7 +29,7 @@ export default function Races() {
           </li>
         ))}
       </ul>
-      <p className="rc-by">Circuits are modelled from the cars' own GPS and real maps, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.</p>
+      <p className="rc-by">The circuit models come from the cars' own GPS and real maps, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.</p>
     </div>
   );
 }

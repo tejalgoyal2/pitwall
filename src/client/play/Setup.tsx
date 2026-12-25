@@ -30,7 +30,7 @@ export function Setup() {
   const open = async () => {
     if (!car || !name.trim()) return; setBusy(true); setErr(""); saveName(name.trim());
     try { const r = await fetch("/api/room", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ race, driver: car.code, msPerLap: msFor(pace) }) }).then((x) => x.json()); if (!r.code) throw 0; navigate(`/play/room/${r.code}?host=1`); }
-    catch { setErr("The room didn't open. Check your connection and try again."); } finally { setBusy(false); }
+    catch { setErr("The room didn't open. Check your connection and have another go."); } finally { setBusy(false); }
   };
   return (
     <section className="room shade setup" data-room style={{ ["--room" as any]: DARK, ["--on" as any]: "#fff", ["--team" as any]: colour }}>
@@ -39,20 +39,20 @@ export function Setup() {
       <div className="wrap su-in">
         <div className="su-main">
           <h1 className="h1 su-h">Run <button onClick={() => setSheet("car")}>{car ? car.name.split(" ").slice(1).join(" ") || car.name : "a car"}</button> {pack && /^(Las|Abu|Mexico|São|United)/.test(shortName(pack.name)) ? "through" : "in"} <button onClick={() => setSheet("race")}>{pack ? `${shortName(pack.name)} ${pack.year}` : "a race"}</button></h1>
-          {car && pack && <p className="lead">{car.grid ? `Starts ${ordinal(car.grid)}` : "Starts from the pit lane"} on {COMPOUND_NAME[startTyre(car)]} tyres. {shortTeam(car.team)} finished {ordinal(car.result.pos!)}. Every other car does exactly what it really did; your pit stops are up to you.</p>}
+          {car && pack && <p className="lead">{car.grid ? `Starts ${ordinal(car.grid)}` : "Starts from the pit lane"} on {COMPOUND_NAME[startTyre(car)]} tyres. {shortTeam(car.team)} finished {ordinal(car.result.pos!)} with it. The other cars repeat what they did that day, so whatever happens next is on you.</p>}
           <div className="su-who" role="group" aria-label="Who are you racing?"><button aria-pressed={!friends} onClick={() => setFriends(false)}>Against BOX-1</button><button aria-pressed={friends} onClick={() => setFriends(true)}>With friends</button></div>
           {!friends ? (
-            <div className="su-go"><button className="btn big pit" disabled={!car} onClick={() => navigate(`/play/solo?race=${race}&driver=${car!.code}`)}>Start the race</button><span>{pack ? `${raceLength(pack.laps, solo).replace(/^a/, "A")} at ${solo}x. ` : ""}It stops for every call. Change speed or skip ahead whenever you like.</span></div>
+            <div className="su-go"><button className="btn big pit" disabled={!car} onClick={() => navigate(`/play/solo?race=${race}&driver=${car!.code}`)}>Start the race</button><span>{pack ? `${raceLength(pack.laps, solo).replace(/^a/, "A")} at ${solo}x. ` : ""}It pauses when there's a decision to make, and you can speed it up or skip ahead.</span></div>
           ) : (
             <div className="su-fr">
               <form onSubmit={(e) => { e.preventDefault(); void open(); }}><input className="field" placeholder="Your name" aria-label="Your name" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} /><button className="btn pit" disabled={!car || busy || !name.trim()}>{busy ? "Opening…" : "Create a room"}</button></form>
               <form onSubmit={(e) => { e.preventDefault(); if (join.length === 5) navigate(`/play/room/${join}`); }}><input className="field code" placeholder="Room code" aria-label="Room code" value={join} maxLength={5} autoComplete="off" onChange={(e) => setJoin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} /><button className="btn ghost" disabled={join.length !== 5}>Join a friend</button></form>
               <div className="su-pace"><span>Speed</span><Speed value={pace} onChange={setPace} options={[.5, 1, 1.5, 2, 4]} label="Speed for everyone in the room" keys={false} /><span>{pack ? raceLength(pack.laps, pace) : ""}</span></div>
-              {err ? <span role="alert">{err}</span> : <span>You run the same car on one shared clock, with BOX-1 in the room.</span>}
+              {err ? <span role="alert">{err}</span> : <span>Everyone runs the same car on the same clock. BOX-1 joins too, uninvited.</span>}
             </div>
           )}
         </div>
-        <div className="su-first"><span>Good first races<Info title="Why these?">In each one a different strategy would have changed the result, at least in our simulator.</Info></span>{FIRST.map(([r, c, l]) => <button key={r} aria-pressed={r === race && c === car?.code} onClick={() => choose(r, c)}>{l}</button>)}<button onClick={lucky}>Surprise me</button></div>
+        <div className="su-first"><span>Good first races<Info title="Why these?">Strategy decided these ones. In the replay, a different pit call changes the result.</Info></span>{FIRST.map(([r, c, l]) => <button key={r} aria-pressed={r === race && c === car?.code} onClick={() => choose(r, c)}>{l}</button>)}<button onClick={lucky}>Surprise me</button></div>
       </div>
       <RaceSheet open={sheet === "race"} onClose={() => setSheet(null)} race={race} onPick={(r) => choose(r, null)} />
       <Sheet open={sheet === "car"} onClose={() => setSheet(null)} title="Which car?">

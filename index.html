@@ -4,17 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Pit Wall: pit, or stay out?</title>
-    <meta name="description" content="BOX-1 is an AI that makes Formula 1 pit calls for the whole grid in under a millisecond. Run the same car through a real race and try to beat it." />
+    <meta name="description" content="Every F1 fan is a race strategist on a Sunday. Pit Wall gives you a real car in a real race and lets you make the pit calls, against the team that was there and an AI." />
     <meta name="theme-color" content="#f3f3f2" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pit Wall" />
     <meta property="og:url" content="https://pitwall.tgoyal.me/" />
-    <meta property="og:title" content="Pit, or stay out?" />
-    <meta property="og:description" content="Real Formula 1 races, and an AI that decides in a split second. Can you call it better?" />
-    <meta property="og:image" content="https://pitwall.tgoyal.me/og.jpg" />
+    <meta property="og:title" content="Pit Wall: pit, or stay out?" />
+    <meta property="og:description" content="Take over a real car in a real F1 race and make the pit calls. Then see if you beat the team, and the AI." />
+    <meta property="og:image" content="https://pitwall.tgoyal.me/og.jpg?v=3" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A Ferrari reaches the pit entry in Baku. Two buttons: Pit, or Stay out." />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32 48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <script>
+      // The front page opens on a picture, so ask for it before anything else.
+      if (location.pathname === "/") { var at = (location.search.match(/at=(baku|qatar|monza)/) || [])[1] || "baku", l = document.createElement("link"); l.rel = "preload"; l.as = "image"; l.fetchPriority = "high"; l.href = "/scenes/" + at + "_still.webp"; document.head.appendChild(l); }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Special+Gothic:wdth,wght@75..100,400..700&family=Special+Gothic+Expanded+One&display=swap" rel="stylesheet" />

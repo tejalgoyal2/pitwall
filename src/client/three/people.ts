@@ -31,7 +31,7 @@ export interface PitBox {
 }
 /** A whole pit box round a car at the origin, nose on +x: crew, engineers, booms, hoses, guns, jacks, lights. */
 export async function makePitBox(o: { team: string; side?: 1 | -1; /** pass the car so jacks and hands meet its nose and tail */ car?: Parameters<typeof roles.fitCar>[0]; staff?: boolean; items?: Placed[] }): Promise<PitBox> {
-  if (o.car) roles.fitCar(o.car); const side = o.side ?? 1, [crew, gear, staff] = await Promise.all([makeCrew({ team: o.team, side }), makeEquipment({ team: o.team, side, items: o.items }), o.staff === false ? null : makeStaff({ team: o.team, side, members: watchers() })]);
+  if (o.car) roles.fitCar(o.car); const side = o.side ?? 1, [crew, gear, staff] = await Promise.all([makeCrew({ team: o.team, side }), makeEquipment({ team: o.team, side, items: o.items }), o.staff === false ? null : makeStaff({ team: o.team, side, members: watchers(), size: 1024 })]);
   const group = new THREE.Group(); group.add(crew.group, gear.group); if (staff) group.add(staff.group);
   const sync = () => { const p = crew.progress; gear.at(p, crew.time); gear.signal(p > .955 ? "green" : "red"); };
   sync(); return { group, crew, gear, staff, at(p) { crew.at(p); sync(); }, update(dt) { crew.update(dt); staff?.update(dt); sync(); }, play: (ms) => crew.play(ms), dispose() { crew.dispose(); gear.dispose(); staff?.dispose(); group.removeFromParent(); } };

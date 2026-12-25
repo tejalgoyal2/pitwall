@@ -51,7 +51,7 @@ export function RoomPage({ code }: { code: string }) {
   const ci = pack && state ? Math.max(0, pack.cars.findIndex((c) => c.code === state.driver)) : 0;
   const finished = !!state && state.status === "done" && !!state.startAt && Date.now() > state.startAt - offset + state.laps * state.msPerLap + 3000;
   const ai = useMemo(() => (finished && pack && model ? aiRace(pack, model, ci) : []), [finished, pack, model, ci]);
-  if (gone) return <div className="wrap page"><h1 className="h2">That room isn't here</h1><p className="lead" style={{ margin: "14px 0 26px" }}>Check the code with your friend, or open a new room.</p><Link to="/play?with=friends" className="btn">Open a room</Link></div>;
+  if (gone) return <div className="wrap page"><h1 className="h2">That room doesn't exist</h1><p className="lead" style={{ margin: "14px 0 26px" }}>Check the code with your friend, or open a new room.</p><Link to="/play?with=friends" className="btn">Open a room</Link></div>;
   if (!state || !me || !pack || !model) return <Loading label="Opening the room" />;
   const mine = state.players.find((p) => p.pid === me), send = (m: unknown) => { if (ws.current?.readyState === 1) ws.current.send(JSON.stringify(m)); else say("Reconnecting. Try again in a second."); };
   const ctx: RoomCtx = { feed, onSay: (k) => send({ t: "say", k }), series: state.series ?? {}, round: state.round ?? 1, host: !!mine?.host, players: state.players, results: state.results, onRematch: (race) => send({ t: "rematch", race }), next: state.next };
@@ -66,14 +66,14 @@ function Lobby({ state, pack, ci, me, name, setName, joined, ctx, onJoin, onStar
   const car = pack.cars[ci], colour = roomFor(car.team), phone = useMedia("(max-width: 900px)"), host = state.players.find((p) => p.host), guest = !!host && host.pid !== me, rematch = (state.round ?? 1) > 1; useRoom(DARK);
   const [copied, setCopied] = useState(""), link = `${location.origin}/play/room/${state.code}`, crew = [...state.players].sort((a, b) => Number(b.pid === me) - Number(a.pid === me));
   const copy = (text: string, what: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(what); setTimeout(() => setCopied(""), 1800); }); };
-  const share = async () => { const data = { title: "Pit Wall", text: `Race me: same car, same race, your pit calls against mine. ${shortName(pack.name)} ${pack.year}.`, url: link }; if (phone && navigator.share) { try { await navigator.share(data); } catch { /* closed */ } } else copy(link, "link"); };
+  const share = async () => { const data = { title: "Pit Wall", text: `Think you're a better strategist than me? Same car, same race. ${shortName(pack.name)} ${pack.year}.`, url: link }; if (phone && navigator.share) { try { await navigator.share(data); } catch { /* closed */ } } else copy(link, "link"); };
   return (
     <section className="room shade lob" data-room style={{ ["--room" as any]: DARK, ["--on" as any]: "#fff", ["--team" as any]: colour }}>
       <style>{CSS}</style>
       <RoomView car={{ team: car.team, code: car.code, n: car.n, tyre: (car.cmp.find((c) => c && c !== "U") ?? "M") as Compound }} shot="hero" offset={phone ? [0, .31] : [.19, .08]} zoom={phone ? .96 : 1} label={`${car.name}'s car. Drag to turn it.`} />
       <div className="wrap lob-in"><div>
-        <h1 className="h1">{rematch ? "Rematch." : guest ? `${host!.name} wants to race you.` : state.players.length > 1 ? "Ready when you are." : "Your room is open."}</h1>
-        <p className="lead">You all run {car.name}'s car in {shortName(pack.name)} {pack.year}, on one shared clock. Whoever makes the better pit calls wins, and BOX-1 is playing too.</p>
+        <h1 className="h1">{rematch ? "Rematch" : guest ? `${host!.name} wants to race you` : state.players.length > 1 ? "Ready when you are" : "Your room is open"}</h1>
+        <p className="lead">Everyone gets {car.name}'s car in {shortName(pack.name)} {pack.year}, on the same clock. Best pit calls win. BOX-1 is playing too, and it doesn't get nervous.</p>
         <Series room={ctx} me={me} />
         <ul className="lob-crew" aria-label="In the room">
           {crew.map((p) => <li key={p.pid} style={p.pid === me ? { background: "#ffc800", color: "#121314" } : { background: p.color, color: "#121314", opacity: p.online ? 1 : .55 }}><b>{p.name}</b>{p.pid === me ? "You" : !p.online ? "Away" : p.host ? "Invited you" : "Ready"}</li>)}
