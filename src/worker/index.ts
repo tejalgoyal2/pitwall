@@ -35,7 +35,7 @@ async function sha(s: string) {
 
 const code = roomCode;
 /** Goes into every cache key. Change it when the race data or the models change, so old answers are never served against new data. */
-const DATA = "2026-12";
+const DATA = "2026-12-box2";
 /** Per-visitor limits, held at the edge so a refused request costs nothing. Absent in tests, in which case everyone passes. */
 async function limited(req: Request, rl?: RateLimit) {
   if (!rl) return false;
@@ -121,13 +121,13 @@ export default {
 
       if (p === "/api/jev" && req.method === "POST") return json(await jevDecide(env, await req.json()));
 
-      // BOX-1 with a Jev-style typed contract: { state: {race_id, lap, driver}, questions: {pit_call?, compound?} }
+      // BOX-1 with a Jev-style typed contract: { state: {race_id, lap, driver}, questions: {pit_call?, compound?, forecast?, finish?} }
       if (p === "/api/decide" && req.method === "POST") {
         const b: any = await req.json().catch(() => ({}));
         const st = b.state ?? b;
-        const asked = Object.keys(b.questions ?? { pit_call: {}, compound: {} });
-        const bad = asked.filter((q) => q !== "pit_call" && q !== "compound");
-        if (bad.length) return json({ error: `unsupported question(s): ${bad.join(", ")}`, supported: ["pit_call", "compound"] }, { status: 400 });
+        const supported = ["pit_call", "compound", "forecast", "finish"], asked = Object.keys(b.questions ?? Object.fromEntries(supported.map((q) => [q, {}])));
+        const bad = asked.filter((q) => !supported.includes(q));
+        if (bad.length) return json({ error: `unsupported question(s): ${bad.join(", ")}`, supported }, { status: 400 });
         if (!Number.isFinite(+st.race_id) || !Number.isFinite(+st.lap) || !st.driver) return json({ error: "state needs race_id, lap and driver" }, { status: 400 });
         const t = performance.now();
         const r = await box1Answer(env, { race_id: +st.race_id, lap: +st.lap, driver: String(st.driver), stops: st.stops });

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Compound, RaceIndexEntry, RacePack } from "../shared/types";
-import { box1, type Box1Model } from "../shared/box1";
-import { features, FEATURES } from "../shared/features";
-import { allowedCompounds, box1Decider } from "../shared/deciders";
+import { box2, type Box2Answer, type Box2Car, type Box2Model } from "../shared/box2";
+import type { RaceParams } from "../shared/race";
 import { virtualAt, type Strategy } from "../shared/sim";
 import { liveTyreModel } from "../shared/tyre";
 import { snapshot, lastLapOf, type VirtualCar } from "../shared/state";
-import type { EngineDecision } from "../shared/strategy";
 
 // ---------------------------------------------------------------- data
 const cache = new Map<string, Promise<any>>();
@@ -28,7 +26,10 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | 
 }
 export const loadIndex = () => getJSON<RaceIndexEntry[]>("/data/index.json");
 export const loadPack = (id: number) => getJSON<RacePack>(`/data/races/${id}.json`);
-export const loadModel = () => getJSON<Box1Model>("/data/model/box1.json");
+/** BOX-1: its three networks, and the race simulator it uses for "what if". */
+export type Brain = Box2Model & { race: RaceParams };
+let brain: Promise<Brain> | null = null;
+export const loadModel = () => (brain ??= Promise.all([getJSON<Box2Model>("/data/model/box2.json"), getJSON<RaceParams>("/data/model/race.json")]).then(([m, race]) => ({ ...m, race })).catch((e) => { brain = null; throw e; }));
 export const loadEval = () => getJSON<any>("/data/eval.json").catch(() => null);
 
 // ---------------------------------------------------------------- router
@@ -160,31 +161,28 @@ export function towerAt(pack: RacePack, t: number, ghosts: { key: string; ghost:
 }
 
 // ---------------------------------------------------------------- BOX-1, running in the browser
-export interface AiCall { lap: number; p: number; box: boolean; compound: Compound; probs: Record<Compound, number>; engine: EngineDecision }
+export interface AiCall { lap: number; p: number; box: boolean; compound: Compound; /** everything else it thinks about this car */ car: Box2Car }
 
-const deciders = new WeakMap<Box1Model, ReturnType<typeof box1Decider>>();
+const answers = new WeakMap<RacePack, Map<number, Box2Answer>>();
+/** What BOX-1 thinks of the whole grid once `lap` is complete. Each lap of a race is worked out once and kept. */
+export function think(pack: RacePack, model: Brain, lap: number, virt?: VirtualCar | null): Box2Answer {
+  if (virt) return box2(model, pack, lap, liveTyreModel(pack, lap), { virt });
+  let m = answers.get(pack); if (!m) answers.set(pack, (m = new Map())); let a = m.get(lap); if (!a) m.set(lap, (a = box2(model, pack, lap, liveTyreModel(pack, lap)))); return a;
+}
 /** BOX-1's call for one car once `lap` is complete: pit at the end of the next lap or not, and on which tyre. */
-export function aiCall(pack: RacePack, model: Box1Model, lap: number, ci: number, virt?: VirtualCar | null): AiCall | null {
+export function aiCall(pack: RacePack, model: Brain, lap: number, ci: number, virt?: VirtualCar | null): AiCall | null {
   if (lap < 1 || lap >= pack.laps - 1) return null;
-  const m = liveTyreModel(pack, lap), f = features(pack, lap, ci, m, virt); if (!f) return null;
-  let d = deciders.get(model); if (!d) { d = box1Decider(model); deciders.set(model, d); }
-  const c = d.call(pack, lap, ci, m, virt), a = box1(model, FEATURES, f.x, allowedCompounds(pack, lap, f.me.used));
-  return { lap, p: c.p, box: c.box, compound: c.compound, probs: a.compound, engine: f.engine };
+  const car = think(pack, model, lap, virt).cars.find((c) => c.ci === ci); return car ? { lap, p: car.pit, box: car.box, compound: car.bestTyre, car } : null;
 }
 /** BOX-1's whole race for a car, decided lap by lap with nothing from the future. */
-export function aiRace(pack: RacePack, model: Box1Model, ci: number, from: Strategy["stops"] = [], startLap = 1, upTo = pack.laps - 2): Strategy["stops"] {
+export function aiRace(pack: RacePack, model: Brain, ci: number, from: Strategy["stops"] = [], startLap = 1, upTo = pack.laps - 2): Strategy["stops"] {
   const s: Strategy = { stops: [...from] };
   for (let L = startLap; L <= upTo; L++) { const c = aiCall(pack, model, L, ci, virtualAt(pack, ci, s, L)); if (c?.box && L + 1 - (s.stops[s.stops.length - 1]?.lap ?? 0) >= 4) s.stops.push({ lap: L + 1, cmp: c.compound }); }
   return s.stops;
 }
 /** Pit probability for every running car at a lap (the bars in the tower). */
-export function useFieldProbabilities(pack: RacePack | null, model: Box1Model | null, lap: number) {
-  return useMemo(() => {
-    const out = new Map<number, number>(); if (!pack || !model || lap < 1 || lap >= pack.laps - 1) return out;
-    const m = liveTyreModel(pack, lap), snap = snapshot(pack, lap);
-    pack.cars.forEach((_, ci) => { const f = features(pack, lap, ci, m, null, snap); if (f) out.set(ci, box1(model, FEATURES, f.x, allowedCompounds(pack, lap, f.me.used)).pBox); });
-    return out;
-  }, [pack, model, lap]);
+export function useFieldProbabilities(pack: RacePack | null, model: Brain | null, lap: number) {
+  return useMemo(() => new Map<number, number>(!pack || !model || lap < 1 || lap >= pack.laps - 1 ? [] : think(pack, model, lap).cars.map((c) => [c.ci, c.pit])), [pack, model, lap]);
 }
 
 /** POST and read a server-sent event stream (fetch, so it can carry a body). */

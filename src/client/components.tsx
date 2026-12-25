@@ -10,8 +10,10 @@ let roomColour: string | null = null; const roomSubs = new Set<() => void>(), ro
 function paintRoom() {
   roomColour = rooms[rooms.length - 1]?.colour ?? null; const h = document.documentElement.style;
   if (roomColour) { h.setProperty("--room", roomColour); h.setProperty("--on", rooms[rooms.length - 1]?.ink ?? inkOn(roomColour)); }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", roomColour ?? "#edf1f2"); roomSubs.forEach((f) => f());
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", roomColour ?? "#f3f3f2"); roomSubs.forEach((f) => f());
 }
+/** The page behind every 3D garage. */
+export const DARK = "#131415";
 /** Floods the page's top section with a colour and lets the nav sit on it. The newest screen wins, whatever order React swaps them in. */
 export function useRoom(colour: string | null, ink?: string) {
   const me = useRef<{ colour: string | null; ink?: string }>({ colour, ink }).current;

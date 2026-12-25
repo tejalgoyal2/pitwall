@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Car, Compound, RacePack } from "../../shared/types";
 import { COMPOUND_NAME } from "../../shared/types";
 import { loadIndex, loadPack, navigate, ordinal, plural, shortName, useAsync, useMedia } from "../lib";
-import { Info, Sheet, TrackThumb, useRoom } from "../components";
+import { DARK, Info, Sheet, TrackThumb, useRoom } from "../components";
 import { shortTeam } from "../teams";
 import { RoomView } from "../three/RoomView";
 import { inkOn, roomFor } from "../three/livery";
@@ -22,7 +22,7 @@ export function Setup() {
   const got = useAsync(() => loadPack(race), [race]).data, [pack, setPack] = useState<RacePack | null>(null), [room, setRoom] = useState<Room | null>(null), phone = useMedia("(max-width: 900px)");
   useEffect(() => { if (got) setPack(got); }, [got]);
   const cars = useMemo(() => (pack ? runners(pack) : []), [pack]), car = cars.find((c) => c.code === code) ?? cars[Math.min(3, cars.length - 1)];
-  const colour = roomFor(car?.team ?? "McLaren"); useRoom(colour);
+  const colour = roomFor(car?.team ?? "McLaren"); useRoom(DARK);
   const spec = car && { team: car.team, code: car.code, n: car.n, tyre: startTyre(car) };
   useEffect(() => { if (room && spec) void room.setCar(spec, "drive"); }, [spec?.team, spec?.code, race]);
   const choose = (r: number, c: string | null) => { setRace(r); setCode(c); setSheet(null); };
@@ -33,7 +33,7 @@ export function Setup() {
     catch { setErr("The room didn't open. Check your connection and try again."); } finally { setBusy(false); }
   };
   return (
-    <section className="room setup" data-room style={{ ["--room" as any]: colour, ["--on" as any]: inkOn(colour) }}>
+    <section className="room shade setup" data-room style={{ ["--room" as any]: DARK, ["--on" as any]: "#fff", ["--team" as any]: colour }}>
       <style>{CSS}</style>
       {spec && <RoomView car={spec} shot="hero" offset={phone ? [0, .27] : [.21, .06]} zoom={phone ? 1.02 : .96} onRoom={setRoom} label={`${car.name}'s car. Drag to turn it.`} />}
       <div className="wrap su-in">

@@ -7,6 +7,8 @@
 // against the team's real strategy.
 //
 //   npx tsx scripts/backtest.ts [testYear=2026] [--tune]
+// A rehearsal on an earlier season, with models trained only on what came before it:
+//   npx tsx scripts/backtest.ts 2025 --root path/holding/data/ml/and/public/data/model
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import type { Compound, RacePack } from "../src/shared/types";
 import { liveTyreModel } from "../src/shared/tyre";
@@ -16,13 +18,15 @@ import { episodes, stopCategory, type StopCategory } from "../src/shared/eval";
 import { simulate, realStrategy, virtualAt, type Strategy } from "../src/shared/sim";
 import type { GbmModel } from "../src/shared/gbm";
 import type { Box1Model } from "../src/shared/box1";
-import { box1Decider } from "../src/shared/deciders";
+import { box1Decider, box2Decider } from "../src/shared/deciders";
+import type { Box2Model } from "../src/shared/box2";
+import { gridTrees } from "./grid-trees";
 import { DEFAULT_OPTS, type EngineOpts } from "../src/shared/strategy";
 
 const args = process.argv.slice(2);
 const testYear = +(args.find((a) => /^\d{4}$/.test(a)) ?? 2026);
 const tune = args.includes("--tune");
-const dir = "public/data/races";
+const dir = "public/data/races", root = args.includes("--root") ? args[args.indexOf("--root") + 1] + "/" : "";
 const packs: RacePack[] = readdirSync(dir).map((f) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8")));
 packs.sort((a, b) => a.date.localeCompare(b.date));
 const test = packs.filter((p) => p.year === testYear);
@@ -194,13 +198,16 @@ if (tune) {
 const tuned = existsSync("data/ml/tuned.json") ? JSON.parse(readFileSync("data/ml/tuned.json", "utf8")) : { engine: DEFAULT_OPTS, tyreLife: 0.62 };
 const ds: Decider[] = [neverBox, tyreLife(tuned.tyreLife), engineDecider(tuned.engine)];
 for (const name of ["gbm-pure", "gbm"]) {
-  const f = `public/data/model/${name}.json`;
+  const f = `${root}public/data/model/${name}.json`;
   if (existsSync(f)) ds.push(gbmDecider(JSON.parse(readFileSync(f, "utf8")) as GbmModel));
 }
-const b1: Box1Model | null = existsSync("public/data/model/box1.json") ? JSON.parse(readFileSync("public/data/model/box1.json", "utf8")) : null;
+const b1: Box1Model | null = existsSync(`${root}public/data/model/box1.json`) ? JSON.parse(readFileSync(`${root}public/data/model/box1.json`, "utf8")) : null;
 if (b1) ds.push(box1Decider(b1));
-if (existsSync("public/data/model/gbm.json")) {
-  const g = JSON.parse(readFileSync("public/data/model/gbm.json", "utf8")) as GbmModel;
+if (existsSync(`${root}public/data/model/box2.json`)) ds.push(box2Decider(JSON.parse(readFileSync(`${root}public/data/model/box2.json`, "utf8")) as Box2Model));
+// trees given the same inputs, the same rules and the same way of choosing a threshold as BOX-1 v2
+if (existsSync(`${root}data/ml/box2_baselines.json`)) ds.push(gridTrees((JSON.parse(readFileSync(`${root}data/ml/box2_baselines.json`, "utf8")) as { trees: GbmModel }).trees));
+if (existsSync(`${root}public/data/model/gbm.json`)) {
+  const g = JSON.parse(readFileSync(`${root}public/data/model/gbm.json`, "utf8")) as GbmModel;
   ds.push(hybridDecider(g));
   if (b1) ds.push(hybridDecider(g, 0.5, b1));
 }
@@ -208,7 +215,7 @@ console.log(`test ${testYear}: ${test.length} races; deciders: ${ds.map((d) => d
 const t0 = Date.now();
 const perRace = test.map((p) => shadow(ds, [p]));
 const T: Record<string, Tally> = Object.fromEntries(ds.map((d) => [d.id, merge(perRace.map((r) => r[d.id]))]));
-const boot = bootstrap(perRace, ds.map((d) => d.id).filter((i) => i !== "never"), [["hybrid", "tyre-life"], ["hybrid", "gbm-pure"], ["hybrid", "engine"], ["hybrid", "box-1"], ["box-1", "tyre-life"], ["box-1", "engine"], ["box-1", "gbm-pure"]]);
+const boot = bootstrap(perRace, ds.map((d) => d.id).filter((i) => i !== "never"), [["hybrid", "tyre-life"], ["hybrid", "gbm-pure"], ["hybrid", "engine"], ["hybrid", "box-1"], ["box-1", "tyre-life"], ["box-1", "engine"], ["box-1", "gbm-pure"], ["box-2", "box-1"], ["box-2", "tyre-life"], ["box-2", "engine"], ["box-2", "gbm-pure"], ["box-2", "hybrid"], ["box-2", "trees-v2"]]);
 console.log("bootstrap", JSON.stringify(boot));
 const shadowRes = Object.fromEntries(ds.map((d) => [d.id, { label: d.label, kind: d.kind, ...summarise(T[d.id]) }]));
 for (const [k, v] of Object.entries(shadowRes)) {
@@ -222,6 +229,6 @@ const out = {
   examples: Object.fromEntries(ds.map((d) => [d.id, T[d.id].examples.slice(0, 120)])),
   runtimeSec: (Date.now() - t0) / 1000,
 };
-mkdirSync("data/ml", { recursive: true });
-writeFileSync("data/ml/backtest.json", JSON.stringify(out, null, 1));
+mkdirSync(`${root}data/ml`, { recursive: true });
+writeFileSync(`${root}data/ml/backtest.json`, JSON.stringify(out, null, 1));
 console.log("done in", out.runtimeSec, "s");

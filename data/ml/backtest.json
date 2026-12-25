@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-23T21:59:42.913Z",
+ "generated": "2026-12-24T23:55:05.048Z",
  "testYear": 2026,
  "testRaces": [
   {
@@ -141,7 +141,7 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.00005286220765902386
+   "msPerCall": 0.00004107959680832
   },
   "tyre-life": {
    "label": "Tyre-life rule",
@@ -197,7 +197,7 @@
      "recall": 0
     }
    },
-   "msPerCall": 0.0004742309449330658
+   "msPerCall": 0.00045229802869530027
   },
   "engine": {
    "label": "Strategy engine",
@@ -253,7 +253,7 @@
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.2672470953870697
+   "msPerCall": 0.2626623952033337
   },
   "gbm-pure": {
    "label": "Learned model (GBM only)",
@@ -309,7 +309,7 @@
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.2774457517255104
+   "msPerCall": 0.2733646949699662
   },
   "gbm": {
    "label": "Learned model (GBM + engine)",
@@ -365,7 +365,7 @@
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.2827706172103898
+   "msPerCall": 0.27696952013505927
   },
   "box-1": {
    "label": "BOX-1 (our decision model)",
@@ -421,7 +421,119 @@
      "recall": 0.07142857142857142
     }
    },
-   "msPerCall": 0.2868282177367317
+   "msPerCall": 0.28087176443716494
+  },
+  "box-2": {
+   "label": "BOX-1 v2",
+   "kind": "decision-model",
+   "event": {
+    "precision": 0.36685288640595903,
+    "recall": 0.34552102376599636,
+    "f1": 0.3558675663792939,
+    "calls": 537,
+    "stops": 547,
+    "meanTiming": -0.7248677248677249,
+    "compoundAcc": 0.708994708994709,
+    "compoundN": 189,
+    "alwaysHard": 0.582010582010582
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.6709323583180987,
+    "alwaysHard": 0.49725776965265084
+   },
+   "lap": {
+    "precision": 0.1762652705061082,
+    "recall": 0.36727272727272725,
+    "f1": 0.23820754716981132,
+    "tp": 202,
+    "fp": 944,
+    "fn": 348,
+    "tn": 18645
+   },
+   "byCategory": {
+    "planned": {
+     "n": 368,
+     "recall": 0.26902173913043476
+    },
+    "safety-car": {
+     "n": 72,
+     "recall": 0.5
+    },
+    "reactive": {
+     "n": 69,
+     "recall": 0.6231884057971014
+    },
+    "damage": {
+     "n": 8,
+     "recall": 0
+    },
+    "weather": {
+     "n": 16,
+     "recall": 0.625
+    },
+    "late": {
+     "n": 14,
+     "recall": 0.07142857142857142
+    }
+   },
+   "msPerCall": 0.0371227499875879
+  },
+  "trees-v2": {
+   "label": "Decision trees with BOX-1 v2's inputs",
+   "kind": "ml",
+   "event": {
+    "precision": 0.3912037037037037,
+    "recall": 0.2906764168190128,
+    "f1": 0.33352986079649477,
+    "calls": 432,
+    "stops": 547,
+    "meanTiming": -0.7358490566037735,
+    "compoundAcc": 0.6037735849056604,
+    "compoundN": 159,
+    "alwaysHard": 0.6037735849056604
+   },
+   "tyreAll": {
+    "n": 547,
+    "acc": 0.49725776965265084,
+    "alwaysHard": 0.49725776965265084
+   },
+   "lap": {
+    "precision": 0.18714121699196326,
+    "recall": 0.2963636363636364,
+    "f1": 0.22941590429275158,
+    "tp": 163,
+    "fp": 708,
+    "fn": 387,
+    "tn": 18881
+   },
+   "byCategory": {
+    "planned": {
+     "n": 368,
+     "recall": 0.23097826086956522
+    },
+    "safety-car": {
+     "n": 72,
+     "recall": 0.4305555555555556
+    },
+    "reactive": {
+     "n": 69,
+     "recall": 0.5942028985507246
+    },
+    "damage": {
+     "n": 8,
+     "recall": 0
+    },
+    "weather": {
+     "n": 16,
+     "recall": 0.125
+    },
+    "late": {
+     "n": 14,
+     "recall": 0
+    }
+   },
+   "msPerCall": 0.01635608158299225
   },
   "hybrid": {
    "label": "Hybrid (learned timing + engine)",
@@ -477,7 +589,7 @@
      "recall": 0.14285714285714285
     }
    },
-   "msPerCall": 0.28723618983066795
+   "msPerCall": 0.2818176687521827
   },
   "hybrid-box1": {
    "label": "Hybrid + BOX-1 tyre choice",
@@ -533,7 +645,7 @@
      "recall": 0.14285714285714285
     }
    },
-   "msPerCall": 0.28729577357366387
+   "msPerCall": 0.2812217276925404
   }
  },
  "bootstrap": {
@@ -557,6 +669,14 @@
    "box-1": [
     0.23506422219782633,
     0.3530238312847009
+   ],
+   "box-2": [
+    0.31005535685809965,
+    0.40645599319336184
+   ],
+   "trees-v2": [
+    0.27387145494210435,
+    0.39115250291036086
    ],
    "hybrid": [
     0.2705262759064903,
@@ -595,6 +715,30 @@
    "box-1|gbm-pure": [
     -0.06499126967927116,
     0.08377080856663865
+   ],
+   "box-2|box-1": [
+    0.003804705353766591,
+    0.11211662179144849
+   ],
+   "box-2|tyre-life": [
+    0.13896304477008217,
+    0.3026073918452036
+   ],
+   "box-2|engine": [
+    0.10416596479205414,
+    0.23573767696274092
+   ],
+   "box-2|gbm-pure": [
+    0.009418992004154247,
+    0.12445614262380089
+   ],
+   "box-2|hybrid": [
+    -0.0022591445541305655,
+    0.08278505497245386
+   ],
+   "box-2|trees-v2": [
+    -0.011553607139944244,
+    0.05907723730926062
    ]
   },
   "samples": 4000
@@ -639,6 +783,22 @@
    "meanGain": -1.1451199126983724,
    "medianGain": -0.05159000000003289,
    "meanPosGain": 0.3611111111111111
+  },
+  "box-2": {
+   "cars": 252,
+   "illegal": 0,
+   "beatRate": 0.4603174603174603,
+   "meanGain": 1.4160048313492335,
+   "medianGain": 0.35838200000034703,
+   "meanPosGain": 0.45634920634920634
+  },
+  "trees-v2": {
+   "cars": 252,
+   "illegal": 19,
+   "beatRate": 0.5407725321888412,
+   "meanGain": 2.971014931330497,
+   "medianGain": 1.069908000000396,
+   "meanPosGain": 0.7682403433476395
   },
   "hybrid": {
    "cars": 252,
@@ -5514,6 +5674,1577 @@
     "cat": "planned"
    }
   ],
+  "box-2": [
+   {
+    "race": 11234,
+    "code": "NOR",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "VER",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "VER",
+    "lap": 40,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "BOR",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "BOR",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "BOR",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 46,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 56,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 42,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "ALO",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LEC",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LEC",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LEC",
+    "lap": 20,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "STR",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11234,
+    "code": "STR",
+    "lap": 25,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "STR",
+    "lap": 38,
+    "kind": "miss",
+    "cat": "damage"
+   },
+   {
+    "race": 11234,
+    "code": "ALB",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LAW",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LAW",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 46,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 56,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 41,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 26,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 27,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "SAI",
+    "lap": 28,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "SAI",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "SAI",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "SAI",
+    "lap": 44,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11234,
+    "code": "RUS",
+    "lap": 41,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "RUS",
+    "lap": 56,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "BEA",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "BEA",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "VER",
+    "lap": 9,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "HAD",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "GAS",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "ANT",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "ALO",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LEC",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "HUL",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LAW",
+    "lap": 9,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "OCO",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "OCO",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "OCO",
+    "lap": 46,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 30,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 32,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 42,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "COL",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "HAM",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "SAI",
+    "lap": 9,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "RUS",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "BEA",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "NOR",
+    "lap": 16,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "GAS",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "ANT",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "ALO",
+    "lap": 23,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "LEC",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "STR",
+    "lap": 24,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "ALB",
+    "lap": 19,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "ALB",
+    "lap": 45,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "ALB",
+    "lap": 49,
+    "kind": "miss",
+    "cat": "damage"
+   },
+   {
+    "race": 11253,
+    "code": "LAW",
+    "lap": 19,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "COL",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "BOT",
+    "lap": 19,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "BEA",
+    "lap": 16,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "VER",
+    "lap": 6,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11280,
+    "code": "BOR",
+    "lap": 6,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "BOR",
+    "lap": 29,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "BOR",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11280,
+    "code": "PER",
+    "lap": 6,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "PER",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ANT",
+    "lap": 7,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ANT",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ANT",
+    "lap": 26,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 6,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 27,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 32,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 36,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 38,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 41,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "LEC",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "STR",
+    "lap": 6,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "STR",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "STR",
+    "lap": 37,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "ALB",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "OCO",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "OCO",
+    "lap": 27,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "OCO",
+    "lap": 31,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "LIN",
+    "lap": 6,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "LIN",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "COL",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "COL",
+    "lap": 28,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "COL",
+    "lap": 31,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "HAM",
+    "lap": 21,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "RUS",
+    "lap": 20,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
+    "lap": 6,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "BEA",
+    "lap": 26,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "NOR",
+    "lap": 14,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "VER",
+    "lap": 52,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "BOR",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11291,
+    "code": "HAD",
+    "lap": 51,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "GAS",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "PER",
+    "lap": 14,
+    "kind": "miss",
+    "cat": "reactive"
+   }
+  ],
+  "trees-v2": [
+   {
+    "race": 11234,
+    "code": "NOR",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "VER",
+    "lap": 34,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "VER",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "VER",
+    "lap": 40,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "BOR",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "BOR",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "BOR",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 37,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 56,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "GAS",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "PER",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "ANT",
+    "lap": 41,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "ALO",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LEC",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LEC",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "STR",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11234,
+    "code": "STR",
+    "lap": 25,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "STR",
+    "lap": 38,
+    "kind": "miss",
+    "cat": "damage"
+   },
+   {
+    "race": 11234,
+    "code": "ALB",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LAW",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LAW",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 39,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 44,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 56,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "OCO",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 41,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "LIN",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 28,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 31,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 33,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "COL",
+    "lap": 37,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 18,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 24,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "HAM",
+    "lap": 27,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "SAI",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "SAI",
+    "lap": 32,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11234,
+    "code": "SAI",
+    "lap": 44,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11234,
+    "code": "RUS",
+    "lap": 56,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "BEA",
+    "lap": 11,
+    "kind": "false"
+   },
+   {
+    "race": 11234,
+    "code": "BEA",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "VER",
+    "lap": 9,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "HAD",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "GAS",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "ANT",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "LEC",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "LAW",
+    "lap": 9,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "OCO",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "OCO",
+    "lap": 46,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 30,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 32,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "LIN",
+    "lap": 36,
+    "kind": "false"
+   },
+   {
+    "race": 11245,
+    "code": "HAM",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "SAI",
+    "lap": 9,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "RUS",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11245,
+    "code": "BOT",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11245,
+    "code": "BEA",
+    "lap": 10,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "NOR",
+    "lap": 16,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "ALO",
+    "lap": 23,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "LEC",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "STR",
+    "lap": 24,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "ALB",
+    "lap": 19,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "ALB",
+    "lap": 45,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "ALB",
+    "lap": 49,
+    "kind": "miss",
+    "cat": "damage"
+   },
+   {
+    "race": 11253,
+    "code": "LAW",
+    "lap": 19,
+    "kind": "false"
+   },
+   {
+    "race": 11253,
+    "code": "LIN",
+    "lap": 18,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "COL",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "HAM",
+    "lap": 22,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11253,
+    "code": "BOT",
+    "lap": 19,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "PIA",
+    "lap": 18,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11253,
+    "code": "BEA",
+    "lap": 16,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "VER",
+    "lap": 6,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11280,
+    "code": "BOR",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "PER",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ANT",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ANT",
+    "lap": 26,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 27,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 36,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 38,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "ALO",
+    "lap": 41,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "LEC",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "STR",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "STR",
+    "lap": 37,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "ALB",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "OCO",
+    "lap": 27,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "OCO",
+    "lap": 31,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "COL",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "COL",
+    "lap": 28,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "HAM",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "RUS",
+    "lap": 20,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
+    "lap": 6,
+    "kind": "miss",
+    "cat": "safety-car"
+   },
+   {
+    "race": 11280,
+    "code": "BOT",
+    "lap": 21,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11280,
+    "code": "BEA",
+    "lap": 22,
+    "kind": "false"
+   },
+   {
+    "race": 11280,
+    "code": "BEA",
+    "lap": 26,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "NOR",
+    "lap": 14,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "VER",
+    "lap": 52,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "BOR",
+    "lap": 45,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "BOR",
+    "lap": 17,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11291,
+    "code": "HAD",
+    "lap": 51,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "GAS",
+    "lap": 29,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "PER",
+    "lap": 14,
+    "kind": "miss",
+    "cat": "reactive"
+   },
+   {
+    "race": 11291,
+    "code": "PER",
+    "lap": 28,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "ANT",
+    "lap": 52,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "ALO",
+    "lap": 14,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "LEC",
+    "lap": 15,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "LEC",
+    "lap": 20,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "LEC",
+    "lap": 52,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "STR",
+    "lap": 29,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "STR",
+    "lap": 43,
+    "kind": "false"
+   },
+   {
+    "race": 11291,
+    "code": "STR",
+    "lap": 13,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "STR",
+    "lap": 48,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "HUL",
+    "lap": 19,
+    "kind": "miss",
+    "cat": "planned"
+   },
+   {
+    "race": 11291,
+    "code": "LAW",
+    "lap": 51,
+    "kind": "false"
+   }
+  ],
   "hybrid": [
    {
     "race": 11234,
@@ -7097,5 +8828,5 @@
    }
   ]
  },
- "runtimeSec": 60.924
+ "runtimeSec": 72.583
 }

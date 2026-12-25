@@ -6,10 +6,7 @@ import { COMPOUND_NAME } from "../shared/types";
 import { liveTyreModel, lapCost, stintCost } from "../shared/tyre";
 import { snapshot, statusAt, type VirtualCar } from "../shared/state";
 import { decide } from "../shared/strategy";
-import { features, FEATURES } from "../shared/features";
-import { predict, project, type GbmModel } from "../shared/gbm";
-import { box1, type Box1Model } from "../shared/box1";
-import { allowedCompounds } from "../shared/deciders";
+import { box2, type Box2Model, why } from "../shared/box2";
 import { simulate, virtualAt, type Strategy } from "../shared/sim";
 import type { ToolDef } from "./llm";
 
@@ -17,7 +14,6 @@ export interface DataEnv { ASSETS: Fetcher }
 
 const packCache = new Map<number, Promise<RacePack>>();
 let indexCache: Promise<RaceIndexEntry[]> | null = null;
-const modelCache = new Map<string, Promise<GbmModel | null>>();
 
 async function asset<T>(env: DataEnv, path: string): Promise<T> {
   const r = await env.ASSETS.fetch(new Request(`https://assets.local${path}`));
@@ -30,37 +26,32 @@ export function loadPack(env: DataEnv, id: number) {
   if (!p) { p = asset<RacePack>(env, `/data/races/${id}.json`); packCache.set(id, p); p.catch(() => packCache.delete(id)); }
   return p;
 }
-export function loadModel(env: DataEnv, name = "gbm") {
-  let p = modelCache.get(name);
-  if (!p) { p = asset<GbmModel>(env, `/data/model/${name}.json`).catch(() => null); modelCache.set(name, p); }
-  return p;
-}
-
-let box1Cache: Promise<Box1Model | null> | null = null;
-export function loadBox1(env: DataEnv) { return (box1Cache ??= asset<Box1Model>(env, "/data/model/box1.json").catch(() => null)); }
+let box2Cache: Promise<Box2Model | null> | null = null;
+export function loadBox2(env: DataEnv) { return (box2Cache ??= asset<Box2Model>(env, "/data/model/box2.json").catch(() => { box2Cache = null; return null; })); }
 
 /**
  * BOX-1 answers in the same shape as a decision-only model: one typed
- * multiple-choice answer per question, each with calibrated probabilities.
+ * multiple-choice answer per question, each with its probabilities.
  */
 export async function box1Answer(env: DataEnv, a: { race_id: number; lap: number; driver: string; stops?: { lap: number; compound: Compound }[] }) {
-  const pack = await loadPack(env, a.race_id);
-  const ci = carIndex(pack, a.driver);
-  const lap = Math.max(1, Math.min(Math.floor(a.lap), pack.laps - 1));
-  const m = liveTyreModel(pack, lap);
-  const f = features(pack, lap, ci, m, virtFor(pack, ci, lap, a.stops));
-  const model = await loadBox1(env);
-  if (!f || !model) return null;
-  const r = box1(model, FEATURES, f.x, allowedCompounds(pack, lap, f.me.used));
-  const NAME: Record<string, string> = { S: "soft", M: "medium", H: "hard", I: "inter", W: "wet" };
+  const pack = await loadPack(env, a.race_id), ci = carIndex(pack, a.driver), lap = Math.max(1, Math.min(Math.floor(a.lap), pack.laps - 1)), model = await loadBox2(env);
+  if (!model) return null;
+  const r = box2(model, pack, lap, liveTyreModel(pack, lap), { virt: virtFor(pack, ci, lap, a.stops) }), me = r.cars.find((c) => c.ci === ci);
+  if (!me) return null;
+  const because = why(model, r.grid, ci)!;
   return {
     model: `${model.name}@${model.version}`, lap, driver: pack.cars[ci].code,
     answers: {
-      pit_call: { choice: r.box ? "box" : "stay", probabilities: { box: r3(r.pBox), stay: r3(1 - r.pBox) }, threshold: model.threshold },
-      compound: { choice: NAME[r.best], probabilities: Object.fromEntries(Object.entries(r.compound).map(([k, v]) => [NAME[k], r3(v)])) },
+      pit_call: { choice: me.box ? "box" : "stay", probabilities: { box: r3(me.pit), stay: r3(1 - me.pit) }, threshold: model.threshold, ...(me.rule ? { rule: me.rule } : {}) },
+      compound: { choice: TYRE[me.bestTyre], probabilities: Object.fromEntries(Object.entries(me.tyre).map(([k, v]) => [TYRE[k], r3(v)])) },
+      forecast: { next_stop: me.forecast.map((p, k) => ({ in_lap: lap + 1 + k, probability: r3(p) })).filter((v) => v.in_lap < pack.laps), no_stop_in_these_laps: r3(me.later), likely_window: { from: me.window.from, to: Math.min(me.window.to, pack.laps - 1), probability: r3(me.window.chance) } },
+      finish: { win: r3(me.win), podium: r3(me.podium), expected_position: r1(me.finish) },
     },
+    why: { typical_car: r3(because.typical), reasons: because.reasons.slice(0, 5).map((v) => ({ reason: v.label, multiplies_odds_by: Math.round(v.times * 100) / 100 })) },
+    watching: me.watching.finish.map((w) => ({ driver: w.code, share: r3(w.weight) })),
   };
 }
+const TYRE: Record<string, string> = { S: "soft", M: "medium", H: "hard", I: "inter", W: "wet" };
 
 export function carIndex(pack: RacePack, driver: string | number): number {
   const s = String(driver).toUpperCase();
@@ -166,24 +157,20 @@ export const TOOLS: Record<string, ToolImpl> = {
   pit_model_probability: {
     live: true,
     def: {
-      name: "pit_model_probability", description: "Learned model (gradient-boosted trees trained on 2023–2025 races): probability that a team boxes this driver at the end of the next lap, and the decision threshold.",
+      name: "pit_model_probability", description: "BOX-1's probability that a team boxes this driver at the end of the next lap, and the threshold it calls a stop at. Learned from 2023–2025 races. For the whole answer use box1_decide.",
       parameters: { type: "object", properties: { ...raceArgs, ...driverArg, ...stopsArg }, required: ["race_id", "lap", "driver"] },
     },
     async run(env, a) {
-      const pack = await loadPack(env, a.race_id);
-      const ci = carIndex(pack, a.driver);
-      const m = liveTyreModel(pack, a.lap);
-      const f = features(pack, a.lap, ci, m, virtFor(pack, ci, a.lap, a.stops));
-      const model = await loadModel(env, "gbm");
-      if (!f || !model) return { probability: null, note: "model unavailable" };
-      const p = predict(model, project(model, FEATURES, f.x));
-      return { probability: r3(p), threshold: r3(model.threshold), says: p >= model.threshold ? "BOX" : "STAY", trained_on: model.trained_on };
+      const r = await box1Answer(env, a as any), model = await loadBox2(env);
+      if (!r || !model) return { probability: null, note: "model unavailable" };
+      const p = r.answers.pit_call;
+      return { probability: p.probabilities.box, threshold: p.threshold, says: p.choice === "box" ? "BOX" : "STAY", trained_on: model.trained_on };
     },
   },
   box1_decide: {
     live: true,
     def: {
-      name: "box1_decide", description: "BOX-1, Pit Wall's own decision-only model (a small multi-task network trained on 2023–2025): calibrated probabilities for 'box at the end of the next lap?' and for which compound a team would fit. Fast instinct, not a simulation.",
+      name: "box1_decide", description: "BOX-1, Pit Wall's own decision-only model (small networks trained on 2023–2025 that read the whole grid): probability of boxing at the end of the next lap, a forecast of the next stop lap by lap, which compound a team would fit, win/podium odds and expected position, and the reasons. Fast instinct, not a simulation.",
       parameters: { type: "object", properties: { ...raceArgs, ...driverArg, ...stopsArg }, required: ["race_id", "lap", "driver"] },
     },
     async run(env, a) { return (await box1Answer(env, a as any)) ?? { note: "car not running or model unavailable" }; },

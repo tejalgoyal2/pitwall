@@ -35,8 +35,13 @@ def set_uv(ob, fn):
     li = np.zeros(len(me.loops), int); me.loops.foreach_get("vertex_index", li)
     lay.data.foreach_set("uv", uv[li].reshape(-1))
 
-X0, LEN, GIRTH = -2.40, 5.20, 2.80     # shared with src/client/three/livery.ts
-BELT = spline([2.66, 2.05, 1.70, 1.20, .70, .30, -.10, -.55, -1.0, -1.5, -2.1], [.205, .295, .350, .420, .470, .480, .455, .375, .285, .215, .250])
+X0, LEN, GIRTH = -2.50, 5.50, 3.50     # exported to src/client/three/skin.data.ts, which the livery painter reads
+D0, DS = 1.24, .20
+def squash(d):
+    """The underside is never seen: past D0 the sheet runs out ever more slowly, and stays below D0 + DS."""
+    return np.where(d > D0, D0 + DS * (1 - np.exp(-(np.maximum(d, D0) - D0) / DS)), np.maximum(d, 0))
+DMAX = GIRTH / 2                       # the shark fin is painted on the free strip at the very edge of the sheet
+BELT = spline([2.96, 2.5, 2.2, 1.7, 1.23, .8, .5, .2, -.34, -.7, -1.04, -1.34, -1.66], [.222, .318, .388, .464, .478, .500, .520, .500, .438, .376, .322, .286, .270])
 def skin_distance():
     """Walk the uncut skin of every cross-section and record distance along the surface.
 
@@ -44,23 +49,28 @@ def skin_distance():
     airbox; a smoothed spine-to-belt length then turns it back into 'distance down from the top'.
     """
     S, f = PAINT_FIELD
-    xs = np.arange(-2.10, 2.66, .02); n = len(xs); ds = .006
+    xs = np.arange(-1.66, 2.955, .02); n = len(xs); ds = .006
     def nrm(P):
         g = S.grad(f, P); g = np.stack([np.zeros(n), g[:, 1], g[:, 2]], 1); return g, np.linalg.norm(g, axis=1, keepdims=True) + 1e-6
     # start on the spine: highest crossing at y = 0
-    z = np.linspace(1.04, .05, 400); P = np.zeros((n, 3)); P[:, 0] = xs
+    z = np.linspace(1.07, .05, 420); P = np.zeros((n, 3)); P[:, 0] = xs
     vals = np.stack([S.sample(f, np.stack([xs, np.full(n, .004), np.full(n, q)], 1)) for q in z], 1)
     P[:, 2] = z[np.argmax(vals < 0, axis=1)]; P[:, 1] = .004
     path = [P.copy()]
-    for _ in range(330):
+    for _ in range(380):
         g, l = nrm(P); u = g / l
         P = P + ds * np.stack([np.zeros(n), u[:, 2], -u[:, 1]], 1)      # clockwise: out from the spine, then down
         for _ in range(2): g, l = nrm(P); P = P - np.clip(S.sample(f, P)[:, None] / l, -.004, .004) * g / l
         path.append(P.copy())
     path = np.stack(path, 1)                                            # slices x steps x 3
-    end = np.argmax((path[:, 40:, 1] < .012), axis=1) + 40; end[end == 40] = path.shape[1] - 1
+    low = (path[:, :, 1] < .012) & (path[:, :, 2] < np.array([BELT(x) for x in xs])[:, None]); end = np.where(low.any(1), np.argmax(low, 1), np.argmax((path[:, 40:, 1] < .012), axis=1) + 40); end[end == 40] = path.shape[1] - 1
     arc = np.arange(path.shape[1]) * ds
-    belt = np.array([arc[np.argmax(path[i, :, 2] < BELT(xs[i]))] for i in range(n)])
+    belt = np.zeros(n)
+    for i in range(n):
+        k = int(np.argmax(path[i, :, 2] < BELT(xs[i])))
+        if k < 1: belt[i] = np.nan; continue
+        a, b = path[i, k - 1, 2], path[i, k, 2]; belt[i] = arc[k - 1] + ds * (a - BELT(xs[i])) / max(1e-6, a - b)
+    ok = ~np.isnan(belt); belt = np.interp(xs, xs[ok], belt[ok])
     k = np.exp(-.5 * (np.arange(-60, 61) * .02 / .30) ** 2); k /= k.sum()
     smooth = np.convolve(np.pad(belt, 60, mode="edge"), k, "valid")
     return xs, path, end, arc, belt, smooth
@@ -71,28 +81,103 @@ def unroll(co):
     xs, path, end, arc, belt, smooth = _SK
     out = np.zeros(len(co)); fi = np.clip((co[:, 0] - xs[0]) / .02, 0, len(xs) - 1.001); i0 = fi.astype(int); t = fi - i0
     def at(i, sel):
-        q = path[i, :end[i] + 1]; d2 = (np.abs(co[sel, 1])[:, None] - q[None, :, 1]) ** 2 + (co[sel, 2][:, None] - q[None, :, 2]) ** 2
-        return arc[np.argmin(d2, 1)] - belt[i] + smooth[i]
+        q = path[i, :end[i] + 1, 1:]; pt = np.stack([np.abs(co[sel, 1]), co[sel, 2]], 1); k = np.argmin(((pt[:, None] - q[None]) ** 2).sum(2), 1)
+        a, b = q[np.maximum(k - 1, 0)], q[np.minimum(k + 1, len(q) - 1)]; t = b - a; ln = np.linalg.norm(t, axis=1) + 1e-9      # slide along the curve, so the paint has no steps
+        return arc[k] + np.clip(((pt - q[k]) * t).sum(1) / ln, -.006, .006) - belt[i] + smooth[i]
     for i in range(len(xs) - 1):
         sel = np.where(i0 == i)[0]
         if len(sel): out[sel] = (1 - t[sel]) * at(i, sel) + t[sel] * at(i + 1, sel)
-    out = np.maximum(out, 0)
-    return (co[:, 0] - X0) / LEN, .5 + np.where(co[:, 1] < 0, -1, 1) * np.minimum(out, GIRTH / 2) / GIRTH
+    return (co[:, 0] - X0) / LEN, .5 + np.where(co[:, 1] < 0, -1, 1) * squash(out) / GIRTH
+_ZT = {}
+def ztop(x):
+    k = round(float(x), 3)
+    if k not in _ZT: _ZT[k] = float(z_top(k))
+    return _ZT[k]
+def unroll_fin(co):
+    d = DMAX - .012 - np.array([max(0, c[2] - ztop(c[0])) for c in co])
+    return (co[:, 0] - X0) / LEN, .5 + np.where(co[:, 1] < 0, -1, 1) * d / GIRTH
+
+# ------------------------------------------------------------------ the trim sheet: every painted part that is not the body
+# name: (x, y, w, h) in pixels of a 2048 sheet, then what that box covers in metres
+SHEET = 2048
+RECT = {
+    "rwepR": (0, 0, 640, 680), "rwepL": (640, 0, 640, 680), "fwepR": (1280, 0, 576, 320), "fwepL": (1280, 320, 576, 320), "helmet": (1280, 640, 640, 320),
+    "rwF": (0, 680, 1160, 256), "rwB": (0, 936, 1160, 256), "fw": (0, 1192, 960, 576), "boardR": (960, 1192, 568, 304), "boardL": (960, 1496, 568, 304),
+    "ring": (1536, 960, 512, 512), "halo": (0, 1808, 1840, 168), "mirror": (1536, 1472, 440, 144), "plain": (1536, 1624, 160, 160), "dark": (1720, 1624, 160, 160),
+}
+BOX = {  # x0, x1, then top, bottom (z, or x for the wings seen from above)
+    "rwep": (-2.462, -1.838, .938, .290), "fwep": (2.050, 2.726, .420, .106), "board": (.346, 1.018, .452, .112),
+    "rwF": (-.580, .580, -2.340, -1.866), "rwB": (-.580, .580, -2.340, -1.866), "fw": (-.690, .690, 2.180, 2.940), "ring": (-.2375, .2375, .2375, -.2375), "mirror": (.470, .686, .768, .697),
+}
+def cell(name, u, v):
+    x, y, w, h = RECT[name]; return (x + w * min(1, max(0, u))) / SHEET, 1 - (y + h * min(1, max(0, v))) / SHEET
+def trim_uv(ob):
+    me = ob.data; lay = (me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")).data; nm = ob.name.split(".")[0]
+    me.calc_loop_triangles() if False else None
+    if nm == "halo":
+        k = [spline(range(8), [p[i] for p in HALO]) for i in range(3)]; half = [tuple(float(c(t)) for c in k) for t in np.linspace(0, 7, 90)]
+        C = np.array([(x, -y, z) for x, y, z in half] + half[::-1][1:]); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]); T_ = np.gradient(C, axis=0); T_ /= np.linalg.norm(T_, axis=1, keepdims=True)
+        sd = np.cross(T_, (0, 0, 1)); sd /= np.linalg.norm(sd, axis=1, keepdims=True); up = np.cross(sd, T_); global HALO_LEN; HALO_LEN = float(L[-1])
+        vv = []
+        for v in me.vertices:
+            p = np.array(v.co); i = int(np.argmin(((C - p) ** 2).sum(1))); d = p - C[i]; vv.append(((L[i] + d @ T_[i]) / L[-1], math.atan2(d @ up[i], d @ sd[i]) / (2 * math.pi)))
+        for f in me.polygons:
+            a = [vv[me.loops[l].vertex_index] for l in f.loop_indices]; wrap = max(q[1] for q in a) - min(q[1] for q in a) > .5
+            for l, (u, w) in zip(f.loop_indices, a): lay[l].uv = cell("halo", u, .5 - (w + 1 if wrap and w < 0 else w))
+        return
+    for f in me.polygons:
+        n = f.normal
+        a = [ob.data.vertices[me.loops[l].vertex_index].co for l in f.loop_indices]
+        if nm.startswith("helmet"):
+            az = [math.atan2(p.y, p.x - .200) / (2 * math.pi) for p in a]; wrap = max(az) - min(az) > .5; mid = f.center.y
+            for l, p, z in zip(f.loop_indices, a, az):
+                if wrap and z * mid < 0: z += math.copysign(1, mid)
+                el = math.degrees(math.atan2(p.z - .728, math.hypot(p.x - .2, p.y))); lay[l].uv = cell("helmet", .5 + z, (90 - el) / 150)
+            continue
+        for l, p in zip(f.loop_indices, a):
+            if nm in ("rw_end", "fw_end", "board"):
+                b = {"rw_end": "rwep", "fw_end": "fwep", "board": "board"}[nm]; x0, x1, z1, z0 = BOX[b]; u = (p.x - x0) / (x1 - x0); v = (z1 - p.z) / (z1 - z0)
+                lay[l].uv = cell(b + "R", u, v) if n.y < 0 else cell(b + "L", 1 - u, v)
+            elif nm.startswith("rw_"):
+                top = n.z + .4 * n.x > 0; b = "rwF" if top else "rwB"; y0, y1, x0, x1 = BOX[b]; u = (p.y - y0) / (y1 - y0); lay[l].uv = cell(b, u if top else 1 - u, (p.x - x0) / (x1 - x0))
+            elif nm.startswith("fw_"):
+                y0, y1, x0, x1 = BOX["fw"]; lay[l].uv = cell("fw", (p.y - y0) / (y1 - y0), (p.x - x0) / (x1 - x0)) if n.z > 0 else cell("dark", .5, .5)
+            elif nm.startswith(("dish", "cover")):
+                s = 1 if nm.endswith("R") else -1; lay[l].uv = cell("ring", .5 + s * p.x / .475, .5 - p.z / .475)
+            elif nm.startswith("mirrors"):
+                y0, y1, z1, z0 = BOX["mirror"]; u = (abs(p.y) - y0) / (y1 - y0); lay[l].uv = cell("mirror", u if p.y > 0 else 1 - u, (z1 - p.z) / (z1 - z0))
+            else: lay[l].uv = cell("plain", .5, .5)
+
+KIT = ["carbon", "black", "rim", "rimdark", "metal", "titan", "seat", "suit", "glove", "belt", "wood", "caliper", "nut", "glass", "red", "green", "blue", "yellow", "white"]
+def weave(c):   # metres, so the cloth is the same size everywhere
+    return c[:, 0], c[:, 1] + c[:, 2]
 for o in list(COL.objects):
     if o.type != "MESH": continue
-    mn = o.data.materials[0].name if o.data.materials else ""
-    if mn == "paint": set_uv(o, unroll)
-    elif mn == "epR": set_uv(o, lambda c: ((c[:, 0] + 2.36) / .54, (c[:, 2] - .38) / .60))
-    elif mn == "epF": set_uv(o, lambda c: ((c[:, 0] - 2.04) / .64, (c[:, 2] - .06) / .30))
-    elif mn == "flapR": set_uv(o, lambda c: (c[:, 1] / 1.16 + .5, (c[:, 0] + 2.32) / .22))
-    elif mn == "rubber": set_uv(o, lambda c: (c[:, 0] / .74 + .5, c[:, 2] / .74 + .5))
-    elif mn == "helmet": set_uv(o, lambda c: ((c[:, 0] + .06) / .36, np.abs(c[:, 1]) + (c[:, 2] - .55) * 2.2))
-    else: set_uv(o, lambda c: (c[:, 0] * 4, c[:, 1] * 4 + c[:, 2] * 4))
-    if mn == "flapR":      # the rear wing is read from behind as well as from the front: mirror the lettering on its back
-        me = o.data; lay = me.uv_layers["UVMap"].data
-        for f in me.polygons:
-            if f.normal.z < 0 or f.normal.x < -.55:
-                for li in f.loop_indices: lay[li].uv.x = 1 - lay[li].uv.x
+    mn = o.data.materials[0].name if o.data.materials else ""; nm = o.name.split(".")[0]
+    if mn == "paint": set_uv(o, unroll_fin if nm == "fin" else unroll)
+    elif mn in ("trim", "halo", "cover"): trim_uv(o)
+    elif mn == "rubber": s = 1 if o.name.endswith("R") else -1; set_uv(o, lambda c, s=s: (.5 + s * c[:, 0] / .74, c[:, 2] / .74 + .5))
+    elif mn == "kit": k = (KIT.index(o["kit"]) + .5) / 32; set_uv(o, lambda c, k=k: (np.full(len(c), k), np.full(len(c), .5)))
+    elif mn == "screen": set_uv(o, lambda c: (.5 - c[:, 1] / .092, .5 + (c[:, 2] - .612) / .052))
+    else: set_uv(o, weave)
+
+def write_skin(path):
+    """What the livery painter needs to work from a side view: how far round the body each (x, height) lies."""
+    import json
+    xs, pth, end, arc, belt, smooth = _SK; sx = np.arange(-1.66, 2.941, .04); sz = np.arange(.05, 1.051, .025); rows, tops = [], []
+    for x in sx:
+        i = int(np.clip(round((x - xs[0]) / .02), 0, len(xs) - 1)); q = pth[i, :end[i] + 1]; d = squash(arc[:end[i] + 1] - belt[i] + smooth[i]); row = []
+        for z in sz:
+            hit = [(q[k, 1], d[k] + (d[k + 1] - d[k]) * (q[k, 2] - z) / max(1e-6, q[k, 2] - q[k + 1, 2])) for k in range(len(q) - 1) if q[k, 2] >= z > q[k + 1, 2]]
+            row.append(round(1000 * (max(hit)[1] if hit else (0 if z > q[0, 2] else d[-1]))))
+        rows.append(row); tops.append(round(1000 * float(q[0, 2])))
+    ft = [round(1000 * float(FIN(x))) for x in sx]
+    s = "// Written by scripts/blender/finish.py (npm run car). Do not edit.\n"
+    s += f"export const X0 = {X0}, LEN = {LEN}, GIRTH = {GIRTH}, SHEET = {SHEET}, HALO_LEN = {HALO_LEN:.3f};\n"
+    s += f"/** distance round the skin (mm) at x = -1.66 + 0.04 i, height 0.05 + 0.025 j */\nexport const ROUND: number[][] = {json.dumps(rows, separators=(',', ':'))};\n"
+    s += f"/** height of the spine, and of the shark fin above it (mm) */\nexport const SPINE = {json.dumps(tops, separators=(',', ':'))};\nexport const FIN = {json.dumps(ft, separators=(',', ':'))};\n"
+    s += f"/** boxes on the trim sheet, in pixels */\nexport const RECT = {json.dumps(RECT)} as const;\n/** what each box covers, in metres */\nexport const BOX = {json.dumps(BOX)} as const;\nexport const KIT = {json.dumps(KIT)};\n"
+    open(path, "w").write(s)
 
 if PREVIEW:
     os.makedirs(PREVIEW, exist_ok=True)
@@ -135,10 +220,11 @@ def gpu():
 if GLB:
     gpu()
     meshes = [o for o in COL.objects if o.type == "MESH"]
+    covers = [o for o in meshes if o.name.startswith("cover")]; meshes = [o for o in meshes if o not in covers]
     wheel_parts = {t: [o for o in meshes if o.parent and o.parent.name == f"wheel_{t}"] for t in ("FL", "FR", "RL", "RR")}
     inw = {o for v in wheel_parts.values() for o in v}
-    aeroF = [o for o in meshes if o.name in ("fw_flap1", "fw_flap2", "fw_flap3")]
-    aeroR = [o for o in meshes if o.name in ("rw_flap1", "rw_flap2", "rw_act")]
+    aeroF = [o for o in meshes if o.name in ("fw_flap1", "fw_flap2") or o.name.startswith("fwsepb")]
+    aeroR = [o for o in meshes if o.name in ("rw_flap1", "rw_flap2") or o.name.startswith("rwhang")]
     rest = [o for o in meshes if o not in inw and o not in aeroF and o not in aeroR]
     # ---- the miniature: the same sculpt cut down to a few thousand triangles, for a full grid on the circuit model
     def mini(names, mat, n, name):
@@ -152,8 +238,8 @@ if GLB:
         j.data.materials.clear(); j.data.materials.append(MATS[mat]); j.data.polygons.foreach_set("material_index", [0] * len(j.data.polygons))
         md = j.modifiers.new("d", "DECIMATE"); md.ratio = min(1, n / tris(j)); apply(j); j.data.materials.clear(); j.data.materials.append(MATS[mat])
         soft(j, 50); return j
-    minis = [mini(["body"], "paint", 1700, "m_body"), mini(["fw_main", "fw_flap1", "fw_flap2", "fw_flap3", "fw_end", "rw_main", "rw_flap1", "rw_flap2", "rw_end"], "flap", 1100, "m_wing"),
-             mini(["floor", "halo", "fw_foot", "board0", "board1", "board2", "rw_neck", "f_ut", "f_lt", "r_ut", "r_lt", "liner"], "carbon", 1100, "m_dark"), mini(["helmet"], "helmet", 160, "m_helmet")]
+    minis = [mini(["body", "fin"], "paint", 1700, "m_body"), mini(["fw_main", "fw_flap1", "fw_flap2", "fw_end", "rw_main", "rw_flap1", "rw_flap2", "rw_end"], "flap", 1100, "m_wing"),
+             mini(["floor", "halo", "halo_leg", "fw_foot", "board", "rw_neck", "f_ut", "f_lt", "r_ut", "r_lt", "liner"], "carbon", 1100, "m_dark"), mini(["helmet"], "helmet", 160, "m_helmet")]
     ws = []
     for x, y, R, W in ((XF, YF, RF, WF), (XF, -YF, RF, WF), (XR, YR, RR, WR), (XR, -YR, RR, WR)):
         h = W / 2
@@ -173,7 +259,7 @@ if GLB:
     g = bpy.data.objects.new("ground", me); COL.objects.link(g); g.data.uv_layers.new(name="UVMap")
     for l, uv in zip(range(4), ((0, 0), (1, 0), (1, 1), (0, 1))): g.data.uv_layers[0].data[l].uv = uv
     car = join(rest, "car"); aF = join(aeroF, "aeroF"); aR = join(aeroR, "aeroR")
-    for o, piv in ((aF, (2.33, 0, .19)), (aR, (-2.20, 0, .885))):
+    for o, piv in ((aF, (2.52, 0, .185)), (aR, (-2.27, 0, .905))):
         o.data.transform(Matrix.Translation([-c for c in piv])); o.location = piv
     wheels_j = [join(wheel_parts[t], f"tyre_{t}") for t in wheel_parts]
     # shadow image
@@ -183,14 +269,18 @@ if GLB:
     scene.cycles.samples = 256; scene.world.light_settings.distance = 1.6
     bpy.ops.object.bake(type="AO", target="IMAGE_TEXTURES", margin=0)
     img.filepath_raw = os.path.join(os.path.dirname(GLB), "shadow.png"); img.file_format = "PNG"; img.save()
-    scene.world.light_settings.distance = .7
+    scene.world.light_settings.distance = .42
+    for o in covers: o.hide_render = True                       # or the spokes behind them would be baked black
     bake_ao([car, aF, aR] + wheels_j, .7)
+    for o in covers: o.hide_render = False
+    bake_ao(covers, .7)
     bpy.data.objects.remove(g)
-    for o in [car, aF, aR] + wheels_j: o.data.validate()
+    for o in [car, aF, aR] + wheels_j + covers: o.data.validate()
     # hubs keep their own transform so a wheel can spin and come off
-    print("[export] tris:", {o.name: tris(o) for o in [car, aF, aR] + wheels_j})
+    print("[export] tris:", {o.name: tris(o) for o in [car, aF, aR] + wheels_j + covers})
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_normals=True, export_texcoords=True,
         export_vertex_color="ACTIVE", export_materials="EXPORT", export_animations=False,
         export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7, export_draco_position_quantization=14, export_draco_normal_quantization=10, export_draco_texcoord_quantization=12, export_draco_color_quantization=8)
     print("[export]", GLB, os.path.getsize(GLB) // 1024, "KB")
+    write_skin(arg("--skin", os.path.join(os.path.dirname(os.path.abspath(sys.argv[sys.argv.index("--python") + 1])), "../../src/client/three/skin.data.ts")))

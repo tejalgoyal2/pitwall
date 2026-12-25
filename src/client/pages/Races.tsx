@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, loadIndex, plural, shortName, useAsync } from "../lib";
-import { Info, Loading, TrackThumb } from "../components";
+import { Info, Loading } from "../components";
 
+const slug = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const FILTERS = [["all", "All races"], ["sc", "Safety car"], ["wet", "Rain"], ["red", "Red flag"]] as const;
 
 export default function Races() {
@@ -20,23 +21,25 @@ export default function Races() {
       </div>
       {!list.length && <p className="lead">None in {y}. Try another season.</p>}
       <ul className="rc">
-        {list.map((r) => (
+        {list.map((r, i) => (
           <li key={r.id} style={{ ["--w" as any]: r.winner?.color ?? "var(--dim)" }}>
-            <Link to={`/watch/${r.id}`} className="rc-map" aria-label={`Watch the ${r.year} ${r.name}`}><TrackThumb track={r.track} size="100%" width={26} /></Link>
+            <Link to={`/watch/${r.id}`} className="rc-map" aria-label={`Watch the ${r.year} ${r.name}`}><img src={`/circuits/${slug(r.circuit)}.webp`} alt="" loading={i < 6 ? "eager" : "lazy"} decoding="async" /></Link>
             <div className="rc-t"><Link to={`/watch/${r.id}`} className="rc-n">{shortName(r.name)}</Link><Link to={`/play?race=${r.id}`} className="btn ghost sm">Play</Link></div>
             <p>{r.winner && <><i />{r.winner.code} won. </>}{plural(r.laps, "lap")}{r.sc > 0 ? ", safety car" : r.vsc > 0 ? ", virtual safety car" : ""}{r.wet ? ", rain" : ""}{r.red ? ", red flag" : ""}.</p>
           </li>
         ))}
       </ul>
+      <p className="rc-by">Circuits are modelled from the cars' own GPS and real maps, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.</p>
     </div>
   );
 }
 
 const CSS = `
 .rc-bar { display: flex; gap: 12px 24px; flex-wrap: wrap; margin: 34px 0 44px; }
-.rc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 54px 44px; }
-.rc-map { display: block; height: 178px; color: var(--text); transition: color var(--quick), transform 420ms cubic-bezier(.2, 0, 0, 1); } .rc-map svg { display: block; } .rc li:hover .rc-map { color: var(--w); transform: scale(1.04); }
+.rc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 58px 52px; }
+.rc-map { display: flex; align-items: flex-end; height: 236px; transition: transform 420ms cubic-bezier(.2, 0, 0, 1); } .rc-map img { display: block; width: 100%; margin-bottom: -16px; max-height: 100%; object-fit: contain; object-position: 50% 100%; } .rc li:hover .rc-map { transform: translateY(-6px) scale(1.025); }
 .rc-t { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; } .rc-n { font-weight: 700; font-size: 23px; letter-spacing: -.032em; line-height: 1.12; }
+.rc-by { margin-top: 64px; font-size: 14.5px; color: var(--dim); } .rc-by a { text-decoration: underline; text-underline-offset: 3px; }
 .rc p { color: var(--muted); font-size: 15px; margin-top: 2px; } .rc p i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; background: var(--w); margin-right: 7px; }
 @media (max-width: 560px) { .rc { grid-template-columns: minmax(0, 1fr); gap: 44px; } .rc-map { height: 150px; } }
 `;

@@ -1,5 +1,6 @@
 // Shared helpers for evaluating pit calls against what really happened.
-import type { RacePack } from "./types";
+import type { Compound, RacePack } from "./types";
+import { lastLapOf } from "./state";
 
 export type StopCategory = "safety-car" | "weather" | "damage" | "reactive" | "late" | "planned";
 
@@ -37,4 +38,22 @@ export function episodes(calls: boolean[], startLap = 1): Episode[] {
     else cur = null;
   });
   return out;
+}
+
+/** The next real stop after `lap`: how many laps away (0 = none seen), how many laps we could have seen one in, and the tyre fitted. */
+export function nextStop(pack: RacePack, ci: number, lap: number, within: number): { stop: number; seen: number; tyre: Compound | null } {
+  const car = pack.cars[ci], last = lastLapOf(pack, ci), end = Math.min(last, pack.laps - 1); let seen = 0;
+  for (let k = 1; k <= within && lap + k <= end; k++) {
+    const L = lap + k;
+    if (car.pit[L - 1] === 2 || (car.pit[L - 1] === 1 && car.result.dnf && last <= L + 1)) break; // a free change under a red flag, or coming in to retire
+    seen = k;
+    if (car.pit[L - 1] === 1) return { stop: k, seen, tyre: car.cmp[L] };
+  }
+  return { stop: 0, seen, tyre: null };
+}
+
+/** Finishing place per car: the classification, then retirements by distance. 0 for disqualified cars, which nobody can see coming. */
+export function finalPlaces(pack: RacePack): number[] {
+  const order = pack.cars.map((c, i) => ({ i, k: c.result.dsq || !lastLapOf(pack, i) ? null : c.result.pos ?? 100 - lastLapOf(pack, i) / 1000 })).filter((v) => v.k != null).sort((a, b) => a.k! - b.k!);
+  return pack.cars.map((_, i) => order.findIndex((v) => v.i === i) + 1);
 }

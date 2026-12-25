@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Compound, RacePack } from "../../shared/types";
 import { COMPOUND_NAME } from "../../shared/types";
 import { aiRace, Link, loadModel, loadPack, navigate, shortName, useAsync, useMedia } from "../lib";
-import { Loading, useRoom } from "../components";
-import { inkOn, roomFor } from "../three/livery";
+import { DARK, Loading, useRoom } from "../components";
+import { roomFor } from "../three/livery";
 import { RoomView } from "../three/RoomView";
 import { Game } from "./Game";
 import { savedName, saveName, secret, useMyId } from "./me";
@@ -63,12 +63,12 @@ export function RoomPage({ code }: { code: string }) {
 }
 
 function Lobby({ state, pack, ci, me, name, setName, joined, ctx, onJoin, onStart }: { state: RoomState; pack: RacePack; ci: number; me: string; name: string; setName: (s: string) => void; joined: boolean; ctx: RoomCtx; onJoin: () => void; onStart: () => void }) {
-  const car = pack.cars[ci], colour = roomFor(car.team), phone = useMedia("(max-width: 900px)"), host = state.players.find((p) => p.host), guest = !!host && host.pid !== me, rematch = (state.round ?? 1) > 1; useRoom(colour);
+  const car = pack.cars[ci], colour = roomFor(car.team), phone = useMedia("(max-width: 900px)"), host = state.players.find((p) => p.host), guest = !!host && host.pid !== me, rematch = (state.round ?? 1) > 1; useRoom(DARK);
   const [copied, setCopied] = useState(""), link = `${location.origin}/play/room/${state.code}`, crew = [...state.players].sort((a, b) => Number(b.pid === me) - Number(a.pid === me));
   const copy = (text: string, what: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(what); setTimeout(() => setCopied(""), 1800); }); };
   const share = async () => { const data = { title: "Pit Wall", text: `Race me: same car, same race, your pit calls against mine. ${shortName(pack.name)} ${pack.year}.`, url: link }; if (phone && navigator.share) { try { await navigator.share(data); } catch { /* closed */ } } else copy(link, "link"); };
   return (
-    <section className="room lob" data-room style={{ ["--room" as any]: colour, ["--on" as any]: inkOn(colour) }}>
+    <section className="room shade lob" data-room style={{ ["--room" as any]: DARK, ["--on" as any]: "#fff", ["--team" as any]: colour }}>
       <style>{CSS}</style>
       <RoomView car={{ team: car.team, code: car.code, n: car.n, tyre: (car.cmp.find((c) => c && c !== "U") ?? "M") as Compound }} shot="hero" offset={phone ? [0, .31] : [.19, .08]} zoom={phone ? .96 : 1} label={`${car.name}'s car. Drag to turn it.`} />
       <div className="wrap lob-in"><div>
@@ -76,7 +76,7 @@ function Lobby({ state, pack, ci, me, name, setName, joined, ctx, onJoin, onStar
         <p className="lead">You all run {car.name}'s car in {shortName(pack.name)} {pack.year}, on one shared clock. Whoever makes the better pit calls wins, and BOX-1 is playing too.</p>
         <Series room={ctx} me={me} />
         <ul className="lob-crew" aria-label="In the room">
-          {crew.map((p) => <li key={p.pid} style={p.pid === me ? { background: "#ffd400", color: "#0d2129" } : { background: p.color, color: "#0d2129", opacity: p.online ? 1 : .55 }}><b>{p.name}</b>{p.pid === me ? "You" : !p.online ? "Away" : p.host ? "Invited you" : "Ready"}</li>)}
+          {crew.map((p) => <li key={p.pid} style={p.pid === me ? { background: "#ffc800", color: "#121314" } : { background: p.color, color: "#121314", opacity: p.online ? 1 : .55 }}><b>{p.name}</b>{p.pid === me ? "You" : !p.online ? "Away" : p.host ? "Invited you" : "Ready"}</li>)}
           <li className="ai"><b>BOX-1</b>AI</li>
           {state.players.length < 2 && joined && <li className="empty"><b>Your friend</b>Not here yet</li>}
         </ul>
@@ -91,7 +91,7 @@ function Lobby({ state, pack, ci, me, name, setName, joined, ctx, onJoin, onStar
 const CSS = `
 .lob { min-height: max(100svh, 700px); display: flex; } .lob-in { position: relative; display: flex; align-items: center; padding-top: var(--nav); padding-bottom: 40px; pointer-events: none; } .lob-in > div { max-width: min(610px, 48vw); } .lob-in button, .lob-in form { pointer-events: auto; }
 .lob .h1 { font-size: clamp(42px, 5.6vw, 82px); overflow-wrap: anywhere; } .lob .lead { margin-top: 20px; } .lob .series { margin-top: 20px; }
-.lob-crew { list-style: none; padding: 0; margin: 26px 0 0; display: flex; gap: 8px; flex-wrap: wrap; } .lob-crew li { display: grid; padding: 10px 18px 12px; border-radius: 14px; font-size: 14px; line-height: 1.35; min-width: 108px; } .lob-crew b { font-size: 18px; letter-spacing: -.02em; } .lob-crew .ai { background: var(--ai); color: #fff; } .lob-crew .empty { box-shadow: inset 0 0 0 1.5px var(--edge); }
+.lob-crew { list-style: none; padding: 0; margin: 26px 0 0; display: flex; gap: 8px; flex-wrap: wrap; } .lob-crew li { display: grid; padding: 10px 18px 12px; border-radius: 14px; font-size: 14px; line-height: 1.35; min-width: 108px; } .lob-crew b { font-size: 18px; letter-spacing: -.02em; } .lob-crew .ai { background: #fff; color: var(--text); } .lob-crew .empty { box-shadow: inset 0 0 0 1.5px var(--edge); }
 .lob-go { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 26px; } .lob-go input { box-shadow: none; width: 230px; } .lob-wait { font-weight: 600; font-size: 18px; }
 .lob-code { margin-top: 20px; font-weight: 520; } .lob-code button { border: 0; background: none; padding: 0 0 1px; cursor: pointer; font-weight: 720; letter-spacing: .09em; font-size: 18px; border-bottom: 2px solid var(--edge); }
 @media (min-width: 901px) and (max-width: 1320px) { .lob .lead { max-width: 33vw; } }

@@ -8,6 +8,7 @@ import { predict, project, type GbmModel } from "./gbm";
 import { snapshot, statusAt, type CarState, type VirtualCar } from "./state";
 import { MAX_STINT } from "./tyre";
 import { box1, type Box1Model } from "./box1";
+import { box2, type Box2Answer, type Box2Model } from "./box2";
 
 export interface Call { box: boolean; compound: Compound; p: number; engine?: EngineDecision }
 export interface Decider {
@@ -92,6 +93,21 @@ export function box1Decider(model: Box1Model): Decider {
       const wetRace = pack.cars.some((c) => c.cmp.some((x) => x === "I" || x === "W"));
       const mustStop = !wetRace && dryUsed.size < 2 && pack.laps - lap <= 3;
       return { box: a.box || !!r.engine.weather || mustStop, compound: a.best, p: a.pBox, engine: r.engine };
+    },
+  };
+}
+
+/** BOX-1 v2 reads the whole grid at once, so one answer per lap serves every car on it. */
+export function box2Decider(model: Box2Model): Decider {
+  const seen = new WeakMap<RacePack, Map<number, Box2Answer>>();
+  return {
+    id: "box-2", label: "BOX-1 v2", kind: "decision-model",
+    call(pack, lap, ci, m, virt) {
+      let a: Box2Answer | undefined;
+      if (virt) a = box2(model, pack, lap, m, { virt });
+      else { let r = seen.get(pack); if (!r) seen.set(pack, (r = new Map())); a = r.get(lap); if (!a) r.set(lap, (a = box2(model, pack, lap, m))); }
+      const c = a.cars.find((v) => v.ci === ci);
+      return c ? { box: c.box, compound: c.bestTyre, p: c.pit } : { box: false, compound: "M", p: 0 };
     },
   };
 }

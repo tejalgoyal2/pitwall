@@ -1,13 +1,15 @@
-// The colour room: one car in a seamless studio painted in its team's colour.
-// The room is just CSS behind a transparent canvas, so floor and page are the
-// same surface and nothing has an edge. The light comes from a tiny studio we
-// build and pre-filter per colour, so the paint picks up its surroundings.
+// The team's garage, at dusk, with one car in it. The room is a set like the
+// front page's (scripts/blender/scenes/garage.py): its light is path-traced and
+// baked, its colours and names are the team's. The floor really reflects.
 //
 // It can do the one thing this site is about: a pit stop.
 import * as THREE from "three";
 import type { Compound } from "../../shared/types";
 import { buildCar, groundShadow, loadCar, tyreTexture, type Car, type CarSpec } from "./car";
-import { inkOn, roomFor } from "./livery";
+import { type Crew, crewStop, makePitBox, makeStaff, type PitBox, roles } from "./people";
+import { createPost } from "./post";
+import { loadSet } from "./set";
+import { dressTeam } from "./signs";
 
 export interface Shot { yaw: number; pitch: number; dist: number; at: [number, number, number]; fov?: number }
 export const SHOTS = {
@@ -29,7 +31,7 @@ export interface RoomOptions { canvas: HTMLCanvasElement; car: CarSpec; shot?: S
 export interface Room {
   car: Car; setCar(s: CarSpec, how?: "drive" | "cut"): Promise<void>;
   shot(s: ShotName | Shot, ms?: number): void; frame(offset: [number, number], zoom: number): void;
-  stop(c: Compound): Promise<void>; leave(): Promise<void>; arrive(): Promise<void>;
+  stop(c: Compound): Promise<void>; /** fetch the pit crew before they're needed */ warm(): void; leave(): Promise<void>; arrive(): Promise<void>;
   flaps(open: boolean): void; explode(on: boolean): void; onTurn(f: () => void): void;
   project(p: [number, number, number]): { x: number; y: number };
   dispose(): void;
@@ -38,36 +40,6 @@ export interface Room {
 const ease = { out: (t: number) => 1 - (1 - t) ** 3, inOut: (t: number) => (t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2), in: (t: number) => t ** 2.2, back: (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 };
 const seg = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 const lerp = THREE.MathUtils.lerp, rad = THREE.MathUtils.degToRad;
-
-/** A small studio: gradient walls in the room colour and long soft panels. */
-export function studio(renderer: THREE.WebGLRenderer, room: string) {
-  const s = new THREE.Scene(), c = new THREE.Color(room), white = new THREE.Color("#fff");
-  const geo = new THREE.SphereGeometry(20, 32, 24), col: number[] = [], p = geo.attributes.position;
-  const lo = c.clone().multiplyScalar(.34), mid = c.clone().multiplyScalar(.52).lerp(white, .03), hi = c.clone().multiplyScalar(.42).lerp(white, .10);
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 20, k = y < 0 ? lo.clone().lerp(mid, ease.out(Math.max(0, 1 + y * 1.6))) : mid.clone().lerp(hi, y); col.push(k.r, k.g, k.b); }
-  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  s.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-  const panel = (w: number, h: number, pos: [number, number, number], e: number) => {
-    const g = new THREE.PlaneGeometry(w, h, 24, 8), a: number[] = [], q = g.attributes.position;
-    for (let i = 0; i < q.count; i++) { const u = Math.abs(q.getX(i) / w) * 2, v = Math.abs(q.getY(i) / h) * 2, k = e * (1 - .75 * u ** 3) * (1 - .8 * v ** 2); a.push(k, k, k); }
-    g.setAttribute("color", new THREE.Float32BufferAttribute(a, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.position.set(...pos); m.lookAt(0, .4, 0); s.add(m);
-  };
-  panel(16, 3.0, [0, 9, -1.5], 17); panel(15, 2.0, [2, 3.6, -10], 15); panel(12, 1.2, [-1, 4.0, 10], 9); panel(3.0, 7, [12, 4.5, -4], 8); panel(3, 5, [-12, 4, 2], 6);
-  const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(s, .015); pm.dispose();
-  s.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
-  return rt;
-}
-
-/** Paint on the ground: a pit box and the car's number, lying flat. */
-function floorArt(spec: CarSpec, room: string) {
-  const c = document.createElement("canvas"); c.width = 2048; c.height = 1024; const g = c.getContext("2d")!, ink = inkOn(room) === "#ffffff" ? "255,255,255" : "10,14,16";
-  g.strokeStyle = `rgba(${ink},.5)`; g.lineWidth = 15;
-  const x0 = 214, x1 = 1834, y0 = 178, y1 = 846, k = 150;
-  for (const [a, b, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { g.beginPath(); g.moveTo(a + sx * k, b); g.lineTo(a, b); g.lineTo(a, b + sy * k); g.stroke(); }
-  g.save(); g.translate(1950, 512); g.rotate(-Math.PI / 2); g.font = "400 230px 'Special Gothic Expanded One', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = `rgba(${ink},.30)`; g.scale(1.1, .72); g.fillText(String(spec.n), 0, 0); g.restore();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
 
 /** Up on the jacks, four wheels off and away, four new ones on, down. Shared by the garage, the game and the front page. */
 export async function pitStop(car: Car, c: Compound, play: (ms: number, f: (t: number) => void) => Promise<void>, ms = 2350) {
@@ -88,58 +60,52 @@ export async function pitStop(car: Car, c: Compound, play: (ms: number, f: (t: n
 }
 
 export async function createRoom(o: RoomOptions): Promise<Room> {
-  const { canvas } = o;
-  const phone = matchMedia("(max-width: 760px)").matches;
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.6 : 2));
-  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(25, 1, .1, 120);
-  await loadCar();
-  const car = await buildCar(o.car);
-  const rig = new THREE.Group(); rig.add(car.group); scene.add(rig);
-  const contact = groundShadow(); rig.add(contact);
-  const key = new THREE.DirectionalLight("#fff", 1.35); key.position.set(3.4, 7.5, -4.2); key.castShadow = true;
-  key.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048); Object.assign(key.shadow.camera, { left: -3.6, right: 3.6, top: 2.6, bottom: -2.6, near: 1, far: 16 }); key.shadow.bias = -.0006; key.shadow.normalBias = .012; key.shadow.radius = 5;
-  rig.add(key, key.target);
-  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(14, 9), new THREE.ShadowMaterial({ opacity: .16 })); catcher.rotation.x = -Math.PI / 2; catcher.position.y = .002; catcher.receiveShadow = true; rig.add(catcher);
-  const art = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 4.3), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); art.rotation.x = -Math.PI / 2; art.position.y = .001; art.visible = o.box !== false; scene.add(art);
+  const { canvas } = o, renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }), post = createPost(renderer);
+  let dpr = Math.min(devicePixelRatio, 1.75); renderer.setPixelRatio(dpr); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(25, 1, .1, 1200), [set] = await Promise.all([loadSet("Garage", renderer), loadCar()]), car = await buildCar(o.car);
+  scene.add(set.group); post.set({ expo: set.mood.expo, bloom: set.mood.bloom, wb: new THREE.Vector3(...set.mood.wb), punch: set.mood.punch ?? 1.2, sat: set.mood.sat ?? 1.2 });
+  const rig = new THREE.Group(), contact = groundShadow(1); contact.position.y = .006; rig.add(car.group, contact); scene.add(rig);
+  const key = new THREE.DirectionalLight(set.mood.sun, set.mood.sunK); key.position.set(1.4, 7.5, -2.6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -3.6, right: 3.6, top: 2.6, bottom: -2.6, near: 1, far: 16 }); key.shadow.bias = -.0006; key.shadow.normalBias = .012; key.shadow.radius = 7; rig.add(key, key.target);
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(14, 9), new THREE.ShadowMaterial({ opacity: .34, depthWrite: false })); catcher.rotation.x = -Math.PI / 2; catcher.position.y = .005; catcher.receiveShadow = true; catcher.renderOrder = 3; rig.add(catcher);
 
-  // the floor: a round stage a shade away from the wall, so the car stands on something. It runs on towards
-  // the camera and turns with it, so its near edge never comes into view.
-  const disc = new THREE.Shape(); disc.moveTo(9.5, -70); disc.lineTo(9.5, 0); disc.absarc(0, 0, 9.5, 0, Math.PI, false); disc.lineTo(-9.5, -70); disc.closePath();
-  const stage = new THREE.Mesh(new THREE.ShapeGeometry(disc, 96), new THREE.ShaderMaterial({
-    depthWrite: false, uniforms: { c: { value: new THREE.Color() } }, vertexShader: "varying vec2 q; void main(){ q=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-    fragmentShader: "uniform vec3 c; varying vec2 q; void main(){ gl_FragColor=vec4(c*mix(1.,.74,smoothstep(1.5,11.,length(q))),1.);\n#include <colorspace_fragment>\n}" }));
-  stage.rotation.order = "YXZ"; stage.rotation.x = -Math.PI / 2; stage.position.y = -.004; stage.renderOrder = -5; scene.add(stage);
-  const floorC = stage.material.uniforms.c.value as THREE.Color;
-  const floorTo = new THREE.Color(), floorFor = (room: string) => { const c = new THREE.Color(room); return inkOn(room) === "#ffffff" ? c.multiplyScalar(.56) : c.lerp(new THREE.Color("#d8d6cf"), .9); };
-
-  let env: THREE.WebGLRenderTarget | null = null;
-  const light = (spec: CarSpec) => {
-    const room = roomFor(spec.team), e = studio(renderer, room); floorTo.copy(floorFor(room)); if (!env || o.reduced) floorC.copy(floorTo); scene.environment = e.texture; env?.dispose(); env = e; scene.environmentIntensity = .88;
-    const m = art.material as THREE.MeshBasicMaterial; m.map?.dispose(); m.map = floorArt(spec, room); m.needsUpdate = true;
+  // ------------------------------------------------------------ the light in the room, and the car seen in the floor
+  const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(.3, 900, cube), pm = new THREE.PMREMGenerator(renderer); let env: THREE.WebGLRenderTarget | null = null, signs: (() => void) | null = null;
+  const dress = (s: CarSpec) => {
+    signs?.(); signs = dressTeam(set, s.team); rig.visible = false; walls(null); set.uniforms.env.value = null; eye.position.set(0, 1.1, 0); eye.update(renderer, scene); rig.visible = true;
+    set.uniforms.env.value = cube.texture as THREE.CubeTexture; env = pm.fromCubemap(cube.texture as THREE.CubeTexture, env); scene.environment = env.texture; scene.environmentIntensity = 1.25;
   };
-  light(o.car);
+  const below = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 }), under = new THREE.PerspectiveCamera(), clip = new THREE.Plane(), clip4 = new THREE.Vector4(), q4 = new THREE.Vector4();
+  const reflect = () => {
+    // the camera, mirrored in the floor, with everything below the floor cut away
+    under.copy(cam, false); under.matrixAutoUpdate = false; const M = new THREE.Matrix4().makeScale(1, -1, 1); under.matrixWorld.copy(M).multiply(cam.matrixWorld).multiply(new THREE.Matrix4().makeScale(1, -1, 1)); under.matrixWorldInverse.copy(under.matrixWorld).invert(); under.projectionMatrix.copy(cam.projectionMatrix);
+    const e = under.projectionMatrix.elements; e[9] = -e[9]; // the view is offset, and the mirror flips it
+    clip.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, .012, 0)).applyMatrix4(under.matrixWorldInverse); clip4.set(clip.normal.x, clip.normal.y, clip.normal.z, clip.constant); q4.set((Math.sign(clip4.x) + e[8]) / e[0], (Math.sign(clip4.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip4.multiplyScalar(2 / clip4.dot(q4)); e[2] = clip4.x; e[6] = clip4.y; e[10] = clip4.z + 1; e[14] = clip4.w; under.projectionMatrixInverse.copy(under.projectionMatrix).invert();
+    set.floor.forEach((m) => (m.visible = false)); contact.visible = catcher.visible = false; const roof = set.sides.C?.[0]?.visible; set.sides.C?.forEach((m) => (m.visible = true)); const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(below); renderer.clear(); renderer.render(scene, under); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; set.floor.forEach((m) => (m.visible = true)); contact.visible = catcher.visible = true; set.sides.C?.forEach((m) => (m.visible = !!roof));
+  };
+  /** furniture on a wall the camera is looking through steps out of the way */
+  const walls = (p: THREE.Vector3 | null) => { for (const [k, on] of [["L", !p || p.z > -6.6], ["R", !p || p.z < 6.6], ["B", !p || p.x > -7.2], ["F", !p || p.x < 6]] as const) set.sides[k]?.forEach((m) => (m.visible = on)); set.sides.C?.forEach((m) => (m.visible = !p || p.y < 3.6)); };
+  dress(o.car);
 
   // ------------------------------------------------------------ camera
   const from: Shot = { ...SHOTS[o.shot ?? "hero"], at: [...SHOTS[o.shot ?? "hero"].at] }, now: Shot = structuredClone(from); let to: Shot = structuredClone(from), tk = 1, tms = 1;
   let drag = { yaw: 0, pitch: 0, vy: 0, vp: 0, on: false, x: 0, y: 0 }, tilt = { x: 0, y: 0, tx: 0, ty: 0 };
-  let off: [number, number] = o.offset ?? [0, 0], offTo = off, zoom = o.zoom ?? 1, zoomTo = zoom, W = 1, H = 1, dirty = 4, dead = false, raf = 0, last = 0;
+  let off: [number, number] = o.offset ?? [0, 0], offTo = off, zoom = o.zoom ?? 1, zoomTo = zoom, W = 1, H = 1, dirty = 4, dead = false, raf = 0, last = 0, clock = 0;
   const turnCb: (() => void)[] = [];
   const place = () => {
     const aspect = W / H, fit = aspect < 1.25 ? 1.25 / aspect : 1;               // keep the whole car in on tall screens
     const y = rad(now.yaw + drag.yaw + tilt.x * 2.4), p = rad(Math.max(1.5, Math.min(86, now.pitch + drag.pitch + tilt.y * 1.1))), d = (now.dist * (fit ** .82)) / zoom;
-    cam.fov = now.fov ?? 25; cam.aspect = aspect; stage.rotation.y = Math.PI / 2 - y;
+    cam.fov = now.fov ?? 25; cam.aspect = aspect;
     cam.position.set(now.at[0] + d * Math.cos(y) * Math.cos(p), now.at[1] + d * Math.sin(p), now.at[2] + d * Math.sin(y) * Math.cos(p));
-    cam.lookAt(...now.at); cam.setViewOffset(W, H, -off[0] * W, -off[1] * H, W, H); cam.updateProjectionMatrix();
+    cam.lookAt(...now.at); cam.setViewOffset(W, H, -off[0] * W, -off[1] * H, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); walls(cam.position); set.update(cam, clock);
   };
-  const size = () => { const r = canvas.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); renderer.setSize(W, H, false); dirty = 4; };
+  const draw = () => { place(); { renderer.toneMapping = THREE.NoToneMapping; reflect(); set.mirror.value = below.texture; set.mirrorSize.value.set(1 / Math.max(1, Math.round(W * dpr)), 1 / Math.max(1, Math.round(H * dpr))); } post.render(scene, cam, clock / 1000); };
+  const size = () => { const r = canvas.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); renderer.setSize(W, H, false); const a = Math.round(W * dpr), b = Math.round(H * dpr); post.size(a, b); below.setSize(Math.round(a * .5), Math.round(b * .5)); dirty = 4; };
   const ro = new ResizeObserver(size); ro.observe(canvas); size();
 
   // ------------------------------------------------------------ animation
   type Anim = { t: number; ms: number; f: (t: number) => void; done: () => void }; let anims: Anim[] = [];
   const play = (ms: number, f: (t: number) => void) => new Promise<void>((done) => { if (o.reduced) { f(1); dirty = 4; done(); } else anims.push({ t: 0, ms, f, done }); });
+  let frames = 0, spent = 0;
   const step = (dt: number) => {
     if (anims.length) { dirty = 3; const cur = anims; anims = []; for (const a of cur) { a.t = Math.min(a.ms, a.t + dt); a.f(a.t / a.ms); if (a.t >= a.ms) a.done(); else anims.push(a); } }
     if (tk < 1) {
@@ -147,11 +113,11 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
       for (let i = 0; i < 3; i++) now.at[i] = lerp(from.at[i], to.at[i], e); dirty = 3;
     }
     if (!drag.on && (Math.abs(drag.vy) > .002 || Math.abs(drag.vp) > .002)) { drag.yaw += drag.vy * dt; drag.pitch += drag.vp * dt; const k = Math.exp(-dt / 170); drag.vy *= k; drag.vp *= k; dirty = 2; }
-    const k = 1 - Math.exp(-dt / 160), sc = floorC;
-    if (Math.abs(sc.r - floorTo.r) + Math.abs(sc.g - floorTo.g) + Math.abs(sc.b - floorTo.b) > .003) { sc.lerp(floorTo, k * .8); dirty = 2; }
+    const k = 1 - Math.exp(-dt / 160); clock += dt; if (men) { men.update(dt / 1000); dirty = Math.max(dirty, 1); } else if (staff && (beat += dt) > 32) { staff.update(beat / 1000); beat = 0; dirty = Math.max(dirty, 1); }
     if (Math.abs(tilt.tx - tilt.x) + Math.abs(tilt.ty - tilt.y) > .002) { tilt.x += (tilt.tx - tilt.x) * k; tilt.y += (tilt.ty - tilt.y) * k; dirty = 2; }
     if (Math.abs(offTo[0] - off[0]) + Math.abs(offTo[1] - off[1]) + Math.abs(zoomTo - zoom) > .0006) { off = [off[0] + (offTo[0] - off[0]) * k * .6, off[1] + (offTo[1] - off[1]) * k * .6]; zoom += (zoomTo - zoom) * k * .6; dirty = 2; }
-    if (dirty > 0) { dirty--; place(); renderer.render(scene, cam); }
+    if (dirty > 0) { dirty--; draw(); }
+    if (dt < 200 && dirty) { frames++; spent += dt; if (frames === 90) { if (spent / frames > 24 && dpr > 1) { dpr = Math.max(1, dpr * .75); renderer.setPixelRatio(dpr); size(); } frames = 0; spent = 0; } }
   };
   let seen = true; const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) dirty = 3; }); io.observe(canvas);
   const tick = (n: number) => { if (dead) return; raf = requestAnimationFrame(tick); const dt = Math.min(50, n - (last || n)); last = n; if (seen) step(dt); };
@@ -170,6 +136,15 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
     if (matchMedia("(pointer: fine)").matches && !o.reduced) addEventListener("pointermove", (e) => { tilt.tx = (e.clientX / innerWidth - .5) * 2; tilt.ty = (e.clientY / innerHeight - .5) * 2; }, { ...sig, passive: true });
   }
 
+  // ------------------------------------------------------------ the crew, sent for when there's a stop
+  let crew: { team: string; box: Promise<PitBox | null> } | null = null, men: PitBox | null = null, held: { clear(): void } | null = null;
+  const noCrew = () => { held?.clear(); held = null; const was = crew; crew = null; men = null; void was?.box.then((b) => b?.dispose()); };
+  const callCrew = () => { const team = car.spec.team; if (crew?.team !== team) { noCrew(); crew = { team, box: makePitBox({ team, side: 1, car, staff: false, items: [] }).then((b) => { b.group.visible = false; rig.add(b.group); return b; }).catch((e) => { console.warn("pit crew", e); return null; }) }; } return crew.box; };
+  // engineers about the place: they turn up a moment after the car, and make way for a stop
+  let staff: Crew | null = null, shift = 0, beat = 0;
+  const callStaff = () => { staff?.dispose(); staff = null; const id = ++shift; if (o.interactive === false || o.reduced) return; void makeStaff({ team: car.spec.team, members: [{ role: roles.reader(-4.4, 4.75, .5, 0) }, { role: roles.folded(-6.0, 1.3, 1.35, 0) }, { role: roles.hips(-5.9, -3.3, 1.1, 0) }] }).then((c) => { if (dead || id !== shift) return c.dispose(); staff = c; scene.add(c.group); dirty = 3; }).catch(() => {}); };
+  /** a cut, as in a film: the picture dips, things change places, and it's back */
+  const cut = async (f: () => void) => { canvas.style.transition = "opacity 130ms"; canvas.style.opacity = "0"; await play(150, () => {}); f(); dirty = 4; canvas.style.opacity = "1"; };
   const setTo = (s: Shot, ms: number) => {
     Object.assign(from, structuredClone(now)); from.yaw += drag.yaw; from.pitch += drag.pitch; Object.assign(now, structuredClone(from)); drag.yaw = drag.pitch = drag.vy = drag.vp = 0;
     to = structuredClone(s); while (to.yaw - from.yaw > 180) from.yaw += 360; while (to.yaw - from.yaw < -180) from.yaw -= 360;
@@ -183,20 +158,25 @@ export async function createRoom(o: RoomOptions): Promise<Room> {
     car,
     async setCar(s, how = "drive") {
       if (how === "drive" && !o.reduced) { await room.leave(); }
-      car.paint(s); light(s); await (how === "drive" ? room.arrive() : Promise.resolve()); dirty = 4;
+      noCrew(); car.paint(s); dress(s); callStaff(); await (how === "drive" ? room.arrive() : Promise.resolve()); dirty = 4;
     },
     shot(s, ms = 1050) { setTo(typeof s === "string" ? SHOTS[s] : s, ms); },
     frame(a, z) { offTo = a; zoomTo = z; if (o.reduced) { off = a; zoom = z; dirty = 3; } },
     arrive: () => play(1250, (t) => { const e = 1 - (1 - t) ** 3.2; drive(lerp(-19, 0, e)); car.body.rotation.z = -.014 * Math.sin(Math.PI * seg(t, .35, 1)) * (1 - t * .3); if (t === 1) { car.body.rotation.z = 0; rig.position.x = 0; } }),
     leave: () => play(1050, (t) => { drive(lerp(0, 24, ease.in(t))); car.body.rotation.z = .016 * Math.sin(Math.PI * Math.min(1, t * 1.6)); }),
-    stop: (c) => pitStop(car, c, play).then(() => { dirty = 4; }),
+    warm() { if (!o.reduced) void callCrew(); },
+    async stop(c) {
+      const b = o.reduced ? null : await Promise.race([callCrew(), new Promise<null>((ok) => setTimeout(() => ok(null), 4000))]); if (dead) return;
+      if (!b) { await pitStop(car, c, play); dirty = 4; return; }
+      await cut(() => { men = b; b.at(-.05); b.group.visible = true; if (staff) staff.group.visible = false; }); await play(500, () => {}); held?.clear(); held = await crewStop(car, b, c, play, 2350); await play(950, (t) => b.at(1 + t * .5)); await cut(() => { held?.clear(); held = null; men = null; b.group.visible = false; if (staff) staff.group.visible = true; });
+    },
     flaps(open) { const a = open ? 0 : 1, b = 1 - a; void play(420, (t) => car.flaps(lerp(a, b, ease.inOut(t)))); },
     explode(on) { const a = exploded, b = on ? 1 : 0; void play(760, (t) => { exploded = lerp(a, b, ease.inOut(t)); car.wheels.forEach((w) => w.root.position.set(w.home.x + (w.front ? .18 : -.18) * exploded, w.home.y, w.home.z + w.side * .62 * exploded)); car.body.position.y = .16 * exploded; }); },
     onTurn(f) { turnCb.push(f); },
     project(p) { const v = new THREE.Vector3(...p).project(cam); return { x: (v.x * .5 + .5) * W, y: (-v.y * .5 + .5) * H }; },
-    dispose() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); ev.abort(); car.dispose(); env?.dispose(); stage.geometry.dispose(); stage.material.dispose(); (art.material as THREE.MeshBasicMaterial).map?.dispose(); renderer.dispose(); },
+    dispose() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); ev.abort(); noCrew(); shift++; staff?.dispose(); car.dispose(); signs?.(); set.dispose(); env?.dispose(); cube.dispose(); below.dispose(); pm.dispose(); post.dispose(); renderer.dispose(); },
   };
-  if (import.meta.env.DEV) (window as any).__room = { room, step: (ms: number, n = 1) => { for (let i = 0; i < n; i++) { dirty = 3; step(ms); } }, scene, car, renderer, info: () => renderer.info.render };
-  place(); renderer.render(scene, cam);
+  if (import.meta.env.DEV) (window as any).__room = { room, draw, set, cam, post, step: (ms: number, n = 1) => { for (let i = 0; i < n; i++) { dirty = 3; step(ms); } }, scene, car, renderer, info: () => renderer.info.render };
+  draw(); setTimeout(() => { if (!dead) callStaff(); }, 600);
   return room;
 }
